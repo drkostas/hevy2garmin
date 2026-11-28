@@ -67,3 +67,29 @@ describe("generateDescription working sets", () => {
     expect(desc).toContain("• Treadmill: 2 sets · 5.0km · 30min");
   });
 });
+
+describe("generateDescription heart line", () => {
+  const timed = {
+    title: "Push Day",
+    start_time: "2026-08-01T10:00:00Z",
+    end_time: "2026-08-01T11:00:00Z",
+    exercises: [{ title: "Bench Press", sets: [{ type: "normal", weight_kg: 80, reps: 5 }] }],
+  };
+
+  it("without a max, is byte-identical to the output before max HR existed", () => {
+    expect(generateDescription(timed, 647, 118)).toBe(
+      "🏋️ Push Day\n⏱️ 60 min\n🔥 647 kcal\n❤️ avg 118 bpm\n\n• Bench Press: 1 set · 80.0kg × 5\n\n— synced by hevy2garmin",
+    );
+    expect(generateDescription(timed, 647, 118, null)).toBe(generateDescription(timed, 647, 118));
+  });
+
+  it("with a max, extends the heart line", () => {
+    expect(generateDescription(timed, 720, 118, 162)).toContain("🔥 720 kcal\n❤️ avg 118 · max 162 bpm\n");
+  });
+
+  it("shows no heart line and no kcal line when neither is known", () => {
+    const desc = generateDescription(timed, null, null, 162);
+    expect(desc).not.toContain("kcal");
+    expect(desc).not.toContain("❤️");
+  });
+});

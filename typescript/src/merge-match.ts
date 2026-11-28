@@ -30,6 +30,14 @@ export interface CandidateActivity {
   activityName?: string;
   /** FIT manufacturer. Our own uploads are DEVELOPMENT; anything else is a device. */
   manufacturer?: string;
+  /**
+   * What Garmin measured or computed for the activity, as its activity list
+   * returns them (the names in Garmin's `SummarizedActivityDTO`). Absent or 0
+   * when it has none. The HR values can be floats.
+   */
+  calories?: number;
+  averageHR?: number;
+  maxHR?: number;
 }
 
 export interface MergeMatchOptions {

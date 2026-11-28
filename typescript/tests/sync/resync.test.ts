@@ -536,6 +536,67 @@ describe("resync: heart rate", () => {
   });
 });
 
+describe("resync: Garmin's own values (#805)", () => {
+  /** Garmin's measured values on the listing entry, floats as Garmin sends them. */
+  const MEASURED = { calories: 720, averageHR: 118.4, maxHR: 161.6 };
+
+  it("a watch recording uses the listing entry's values over the HR found for it", async () => {
+    gw.activitiesByDate.mockResolvedValue([listed(MEASURED)]);
+    gw.activityFit.mockResolvedValue(fitWithHr());
+    const r = await resync({ merge: MERGE });
+
+    expect(gw.describe).toHaveBeenCalledWith(ACTIVITY_ID, expect.stringContaining("🔥 720 kcal\n❤️ avg 118 · max 162 bpm\n"));
+    expect(store.markSynced).toHaveBeenCalledWith(WORKOUT.id, expect.objectContaining({ calories: 720, avgHr: 118 }));
+    expect(r.fitStats).toEqual(expect.objectContaining({ calories: 720, avgHr: 118 }));
+  });
+
+  it("a watch recording without them keeps the estimate from real HR", async () => {
+    gw.activityFit.mockResolvedValue(fitWithHr());
+    const r = await resync({ merge: MERGE });
+    const estimate = generateFit(EDITED as never, [
+      { time: 0, hr: 130 },
+      { time: 1800, hr: 130 },
+      { time: 3500, hr: 130 },
+    ]).calories;
+
+    expect(r.fitStats?.avgHr).toBe(130);
+    expect(gw.describe).toHaveBeenCalledWith(ACTIVITY_ID, expect.stringContaining(`🔥 ${r.fitStats?.calories} kcal\n❤️ avg 130 bpm\n`));
+    expect(store.markSynced).toHaveBeenCalledWith(WORKOUT.id, expect.objectContaining({ calories: r.fitStats?.calories, avgHr: 130 }));
+    expect(Math.abs((r.fitStats?.calories ?? 0) - estimate)).toBeLessThanOrEqual(5);
+  });
+
+  it("a watch recording without them or any HR omits the kcal line", async () => {
+    await resync({ merge: MERGE, hrFusion: false });
+
+    const text = gw.describe.mock.calls[0][1];
+    expect(text).not.toContain("kcal");
+    expect(text).not.toContain("❤️");
+    expect(store.markSynced).toHaveBeenCalledWith(WORKOUT.id, expect.objectContaining({ calories: null, avgHr: null }));
+  });
+
+  it("our own upload is unchanged: the estimate from its HR, whatever the listing says", async () => {
+    gw.activitiesByDate.mockResolvedValue([listed({ ...MEASURED, manufacturer: "DEVELOPMENT" })]);
+    gw.activityFit.mockResolvedValue(fitWithHr());
+    const r = await resync({ merge: PLAIN });
+
+    expect(r.syncMethod).toBe("upload");
+    expect(r.fitStats?.avgHr).toBe(130);
+    expect(r.fitStats?.calories).not.toBe(720);
+    const text = gw.describe.mock.calls[0][1];
+    expect(text).toContain(`🔥 ${r.fitStats?.calories} kcal\n❤️ avg 130 bpm\n`);
+    expect(text).not.toContain("max");
+    expect(store.markSynced).toHaveBeenCalledWith(WORKOUT.id, expect.objectContaining({ calories: r.fitStats?.calories, avgHr: 130 }));
+  });
+
+  it("our own upload with no HR still writes the estimate, as before", async () => {
+    gw.activitiesByDate.mockResolvedValue([listed({ manufacturer: "DEVELOPMENT" })]);
+    const r = await resync({ merge: PLAIN, hrFusion: false });
+
+    expect(gw.describe).toHaveBeenCalledWith(ACTIVITY_ID, expect.stringContaining(`🔥 ${r.fitStats?.calories} kcal\n`));
+    expect(store.markSynced).toHaveBeenCalledWith(WORKOUT.id, expect.objectContaining({ calories: r.fitStats?.calories }));
+  });
+});
+
 describe("without targetActivityId nothing changes", () => {
   it("a synced target is still no_candidates on the normal path", async () => {
     const r = await resync({ targetActivityId: undefined, merge: MERGE });

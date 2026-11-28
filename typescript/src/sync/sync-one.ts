@@ -39,7 +39,14 @@ import { toUtcDate } from "../match";
 import { filterUnsynced } from "./dedup";
 import { generateDescription } from "./description";
 import { checkGracePeriod, DEFAULT_GRACE_MINUTES } from "./grace";
-import { isWatchRecorded, mergeIntoWatchActivity, pushSetsIntoActivity, type MergeOptions } from "./merge";
+import {
+  garminMeasured,
+  isWatchRecorded,
+  mergeIntoWatchActivity,
+  pushSetsIntoActivity,
+  type GarminMeasured,
+  type MergeOptions,
+} from "./merge";
 import type { CandidateActivity } from "../merge-match";
 import type { GarminGateway, SyncDeps } from "./gateway";
 import type {
@@ -286,6 +293,12 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
    * the description, and record it. A merge into the user's own watch activity
    * records `merge` rather than `upload`, because no FIT of ours exists on
    * Garmin. A resync records whichever of the two its stored activity is.
+   *
+   * On a watch recording (`measured` set), Garmin's own calories and heart
+   * rate are what the description and the ledger carry. Where Garmin has no
+   * value the estimate stands, except the calories when there was no heart
+   * rate at all: that estimate is only the 90 bpm guess, so no number is
+   * written rather than a wrong one.
    */
   async function finishInPlace(
     activityId: number,
@@ -296,6 +309,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
       decision = "existing_garmin_activity",
       hrSamples = null,
       resync = false,
+      measured = null,
     }: {
       setsPushed: number;
       fallbackReason?: string | null;
@@ -305,18 +319,32 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
       hrSamples?: HrPoint[] | null;
       /** Tells the store this rewrites an existing row, so it keeps the sync time. */
       resync?: boolean;
+      /** Garmin's values on the activity, for a watch recording; null for our own upload. */
+      measured?: GarminMeasured | null;
     },
   ): Promise<SyncOneResult> {
-    const stats = fitStatsOf(generateFit(picked as unknown as FitWorkout, hrSamples, { profile }));
+    const estimate = fitStatsOf(generateFit(picked as unknown as FitWorkout, hrSamples, { profile }));
+    let calories: number | null = estimate.calories;
+    let avgHr = estimate.avgHr;
+    let maxHr: number | null = null;
+    if (measured) {
+      const hasHr = Boolean(hrSamples && hrSamples.length);
+      calories = measured.calories ?? (hasHr ? estimate.calories : null);
+      avgHr = measured.avgHr ?? estimate.avgHr;
+      maxHr = measured.maxHr;
+    }
+    // `FitStats.calories` is never null, so with no number to write it keeps
+    // the estimate the FIT encoder made.
+    const stats: FitStats = { ...estimate, calories: calories ?? estimate.calories, avgHr };
     await gateway.rename(activityId, title);
     if (descriptionEnabled) {
-      await gateway.describe(activityId, generateDescription(picked, stats.calories, stats.avgHr));
+      await gateway.describe(activityId, generateDescription(picked, calories, avgHr, maxHr));
     }
     await store.markSynced(wid, {
       garminActivityId: String(activityId),
       title,
-      calories: stats.calories,
-      avgHr: stats.avgHr,
+      calories,
+      avgHr,
       hevyUpdatedAt: (picked.updated_at as string | null) ?? null,
       syncMethod,
       ...(resync ? { resync: true } : {}),
@@ -440,6 +468,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
       decision: "stored_activity",
       hrSamples,
       resync: true,
+      measured: garminMeasured(activity),
     });
   }
 
@@ -452,7 +481,10 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
   if (!dryRun && merge.enabled) {
     const outcome = await mergeIntoWatchActivity(gateway, workout, mergeOptions, { store });
     if (outcome.merged && outcome.activityId != null) {
-      return finishInPlace(outcome.activityId, { setsPushed: outcome.setsPushed ?? 0 });
+      return finishInPlace(outcome.activityId, {
+        setsPushed: outcome.setsPushed ?? 0,
+        measured: outcome.measured ?? null,
+      });
     }
     mergeFallbackReason = outcome.reason ?? null;
     // Merge-only, and the merge found no activity at all: the watch recording
@@ -529,6 +561,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
         return finishInPlace(inPlace.activityId, {
           setsPushed: inPlace.setsPushed ?? 0,
           fallbackReason: err.message,
+          measured: inPlace.measured ?? null,
         });
       }
       // Even that failed. Keep the watch activity and upload alongside it, so
