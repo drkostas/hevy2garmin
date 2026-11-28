@@ -49,6 +49,31 @@ export function isWatchRecorded(activity: Pick<CandidateActivity, "manufacturer"
   return m !== "" && m !== "DEVELOPMENT";
 }
 
+/** Garmin's own calories and heart rate on a watch recording, rounded; null when it has none. */
+export interface GarminMeasured {
+  calories: number | null;
+  avgHr: number | null;
+  maxHr: number | null;
+}
+
+/**
+ * The values Garmin holds for a watch recording, or null for our own upload.
+ *
+ * On a watch recording they come from the watch, so they are the truth about
+ * the session. On our own upload they are only Garmin's reading of our FIT, and
+ * the engine's own numbers stand.
+ */
+export function garminMeasured(
+  activity: Pick<CandidateActivity, "manufacturer" | "calories" | "averageHR" | "maxHR">,
+): GarminMeasured | null {
+  if (!isWatchRecorded(activity)) return null;
+  const known = (v: unknown) => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  return { calories: known(activity.calories), avgHr: known(activity.averageHR), maxHr: known(activity.maxHR) };
+}
+
 export interface MergeOptions extends MergeMatchOptions {
   /**
    * How long to wait before reading the sets back to check Garmin kept the
@@ -95,6 +120,11 @@ export interface MergeOutcome {
   forceFreshUpload?: boolean;
   /** How many ACTIVE sets were pushed, for the sync log and for tests. */
   setsPushed?: number;
+  /**
+   * Garmin's values on the matched activity, set when one was found: null for
+   * our own upload, see `garminMeasured`.
+   */
+  measured?: GarminMeasured | null;
 }
 
 /** How long to let Garmin process a PUT before reading the sets back. */
@@ -220,6 +250,7 @@ export async function mergeIntoWatchActivity(
   if (!match) return { merged: false, reason: "no matching Garmin activity found" };
 
   const act = match.activity;
+  const measured = garminMeasured(act);
   // Our own uploads are merged into as well. Refusing them meant a user who
   // edited a workout in Hevy and re-synced got the title and description
   // updated and the sets left as they were, because the fall-through does
@@ -227,14 +258,14 @@ export async function mergeIntoWatchActivity(
   // the read-back in `pushSetsIntoActivity` is the safeguard that comes with it
   // (#597).
   if (!IN_PLACE.has(strategy)) {
-    return { merged: false, activityId: act.activityId, strategy, replaceWatchActivity: true };
+    return { merged: false, activityId: act.activityId, strategy, replaceWatchActivity: true, measured };
   }
   if (strategy === "describe") {
     // Nothing to push. The caller writes the description, as it already does.
-    return { merged: true, activityId: act.activityId, strategy, setsPushed: 0 };
+    return { merged: true, activityId: act.activityId, strategy, setsPushed: 0, measured };
   }
 
-  return pushSetsIntoActivity(gateway, workout, act, options, deps);
+  return { ...(await pushSetsIntoActivity(gateway, workout, act, options, deps)), measured };
 }
 
 /**

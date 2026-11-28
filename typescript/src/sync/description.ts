@@ -7,6 +7,8 @@ export function generateDescription(
   workout: Record<string, unknown>,
   calories: number | null,
   avgHr: number | null,
+  /** Shown after the average when known: Garmin's max on a merged watch recording. */
+  maxHr: number | null = null,
 ): string {
   const lines: string[] = [];
   const title = (workout.title as string) || "Workout";
@@ -22,7 +24,7 @@ export function generateDescription(
   lines.push(`🏋️ ${title}`);
   if (durationS > 0) lines.push(`⏱️ ${Math.floor(durationS / 60)} min`);
   if (calories) lines.push(`🔥 ${calories} kcal`);
-  if (avgHr) lines.push(`❤️ avg ${avgHr} bpm`);
+  if (avgHr) lines.push(maxHr ? `❤️ avg ${avgHr} · max ${maxHr} bpm` : `❤️ avg ${avgHr} bpm`);
 
   const exercises = (workout.exercises as Array<Record<string, unknown>>) || [];
   if (exercises.length) {
