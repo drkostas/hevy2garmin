@@ -12,11 +12,13 @@
  * 10/8/8, stays one flat step per set, so Garmin shows each set as the routine
  * has it (#800). Warmups are always their own step.
  *
- * Exercises grouped as a superset in Hevy (the same non-null superset_id) are
- * emitted interleaved, one set of each exercise in turn with the rest after the
- * whole group, so Garmin keeps the superset order rather than two independent
- * exercises (#801). routine.py still emits one flat step per set and is frozen
- * for the PyPI deprecation (#515).
+ * Exercises grouped as a superset in Hevy (the same non-null superset_id) stay
+ * grouped. A uniform superset, the same sets every round, becomes one repeat block
+ * holding every member and the rest, as Garmin's own editor builds it (#806). Any
+ * other superset is emitted interleaved, one set of each exercise in turn with the
+ * rest after the whole group, so Garmin keeps the order even when the members are
+ * not joined into a block (#801). routine.py still emits one flat step per set and
+ * is frozen for the PyPI deprecation (#515).
  */
 import { lookupExercise } from "hevy2garmin";
 import { fitExerciseStrings } from "./garmin-exercise-strings";
@@ -222,11 +224,20 @@ function emitExercise(
 
 /**
  * Emit a superset: two or more exercises done back to back, with rest only after
- * the whole group (#801). One flat step per set, interleaved by round across the
- * members, so Garmin shows set 1 of each exercise, a rest, set 2 of each, and so
- * on. The rest after a round is the last member's rest, and the workout's final
- * round has none (#730). A repeat block is not used, because its rounds would
- * have to be identical and a superset's members are different exercises.
+ * the whole group (#801).
+ *
+ * A uniform superset, where every member has the same number of rounds (at least
+ * two) and each member's sets are all the same working set, becomes one Garmin
+ * repeat block holding every member and the rest, the "N rounds" group Garmin's own
+ * editor builds (#806). It is the same RepeatGroupDTO a uniform single exercise uses
+ * (#727), with one child per member instead of one.
+ *
+ * Any other superset keeps the interleave: an uneven round count, a varied set or a
+ * warmup cannot be one block, because the block's rounds would not all be identical.
+ * It is emitted as one flat step per set, round by round across the members, so
+ * Garmin shows set 1 of each exercise, a rest, set 2 of each, and so on, keeping the
+ * order even though the members are not joined. The rest after a round is the last
+ * member's rest, and the workout's final round has none (#730).
  */
 function emitSuperset(
   members: HevyExercise[],
@@ -238,10 +249,56 @@ function emitSuperset(
 ): void {
   const strings = members.map(exerciseStrings);
   const setLists = members.map((m) => m.sets ?? []);
-  const rounds = Math.max(0, ...setLists.map((s) => s.length));
   const last = members[members.length - 1];
   const restSeconds = last.rest_seconds ?? defaultRestSeconds;
-  for (let r = 0; r < rounds; r += 1) {
+
+  // A uniform superset is one block: every member the same number of rounds (>= 2),
+  // and all of a member's sets the same working set. Anything else, an uneven count,
+  // a varied set or a warmup, falls through to the interleave below.
+  const rounds = setLists[0].length;
+  const uniform =
+    rounds >= 2 &&
+    setLists.every((list) => list.length === rounds) &&
+    setLists.every((list) => list.every((set) => !isWarmupSet(set) && setKey(set) === setKey(list[0])));
+
+  if (uniform) {
+    // One repeat block of `rounds` rounds, each round a step for every member and
+    // then the rest. Garmin numbers the block first and its children after it, and
+    // marks the children with the block's childStepId, as a uniform single exercise
+    // does (#727). Only the block that ends the workout skips the rest after its
+    // last round (#730).
+    ctx.groupId += 1;
+    const groupOrder = ctx.order;
+    ctx.order += 1;
+    const children: Step[] = [];
+    for (let m = 0; m < members.length; m += 1) {
+      children.push({
+        ...buildStep(ctx.order, setLists[m][0], strings[m].title, strings[m].categoryStr, strings[m].exerciseNameStr, weightUnit),
+        childStepId: ctx.groupId,
+      });
+      ctx.order += 1;
+    }
+    if (restSeconds) {
+      children.push({ ...restStep(ctx.order, restSeconds), childStepId: ctx.groupId });
+      ctx.order += 1;
+    }
+    steps.push({
+      type: "RepeatGroupDTO",
+      stepOrder: groupOrder,
+      stepType: STEP_TYPE_REPEAT,
+      childStepId: ctx.groupId,
+      numberOfIterations: rounds,
+      endCondition: END_ITERATIONS,
+      endConditionValue: rounds,
+      skipLastRestStep: Boolean(restSeconds) && isLastInWorkout,
+      smartRepeat: false,
+      workoutSteps: children,
+    });
+    return;
+  }
+
+  const maxRounds = Math.max(0, ...setLists.map((list) => list.length));
+  for (let r = 0; r < maxRounds; r += 1) {
     for (let m = 0; m < members.length; m += 1) {
       const set = setLists[m][r];
       if (set === undefined) continue;
@@ -251,7 +308,7 @@ function emitSuperset(
       ctx.order += 1;
     }
     // Rest after the round, unless this round ends the workout.
-    const endsWorkout = isLastInWorkout && r === rounds - 1;
+    const endsWorkout = isLastInWorkout && r === maxRounds - 1;
     if (restSeconds && !endsWorkout) {
       steps.push(restStep(ctx.order, restSeconds));
       ctx.order += 1;

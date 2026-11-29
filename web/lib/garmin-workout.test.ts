@@ -179,7 +179,7 @@ describe("routineToGarminWorkout", () => {
     expect(topSteps(r).map(key)).toEqual(["interval"]);
   });
 
-  it("a superset interleaves its exercises, one set of each per round, with rest after the pair (#801)", () => {
+  it("a uniform superset becomes one repeat block holding both exercises and the rest (#806)", () => {
     const r: HevyRoutine = {
       exercises: [
         { title: "Bench Press (Barbell)", rest_seconds: 90, superset_id: 1, sets: [1, 2, 3].map(() => ({ type: "normal", reps: 10, weight_kg: 60 })) },
@@ -187,15 +187,94 @@ describe("routineToGarminWorkout", () => {
       ],
     };
     const steps = topSteps(r);
-    // One set of each exercise, then a rest, repeated — not all of A then all of B.
-    expect(steps.map(key)).toEqual(["interval", "interval", "rest", "interval", "interval", "rest", "interval", "interval"]);
-    expect(steps.some((s) => s.type === "RepeatGroupDTO")).toBe(false);
-    // Reps alternate 10, 12 round by round, confirming the interleave.
-    expect(steps.filter((s) => key(s) === "interval").map((s) => s.endConditionValue)).toEqual([10, 12, 10, 12, 10, 12]);
-    // The rest after each pair is the last member's rest; the workout's final round has none (#730).
-    expect(steps.filter((s) => key(s) === "rest").map((s) => s.endConditionValue)).toEqual([90, 90]);
+    // The whole superset is one "3 rounds" block, as Garmin's own editor builds it.
+    expect(steps.map(key)).toEqual(["repeat"]);
+    const group = steps[0];
+    expect(group).toMatchObject({
+      type: "RepeatGroupDTO",
+      numberOfIterations: 3,
+      endConditionValue: 3,
+      endCondition: { conditionTypeKey: "iterations" },
+      // the workout ends on this block, so its last round has no rest after it (#730)
+      skipLastRestStep: true,
+      smartRepeat: false,
+    });
+    const children = group.workoutSteps as Step[];
+    // one step per member, then the shared rest, all tagged with the block's id
+    expect(children.map(key)).toEqual(["interval", "interval", "rest"]);
+    expect(children.every((c) => c.childStepId === group.childStepId)).toBe(true);
+    // each member keeps its own reps and weight
+    expect(children[0]).toMatchObject({ endConditionValue: 10, weightValue: 60 });
+    expect(children[1]).toMatchObject({ endConditionValue: 12, weightValue: 50 });
+    expect(children[2]).toMatchObject({ endConditionValue: 90 });
+    // every step numbered once, in order, the block first then its children
     const orders = allOrders(steps);
     expect(orders).toEqual(orders.map((_, i) => i + 1));
+  });
+
+  it("a uniform superset keeps its rest when another exercise follows (#806/#730)", () => {
+    const r: HevyRoutine = {
+      exercises: [
+        { title: "Incline Bench Press (Dumbbell)", rest_seconds: 75, superset_id: 4, sets: [1, 2].map(() => ({ type: "normal", reps: 10, weight_kg: 24 })) },
+        { title: "Chest Fly (Cable)", rest_seconds: 75, superset_id: 4, sets: [1, 2].map(() => ({ type: "normal", reps: 15, weight_kg: 12 })) },
+        { title: "Pull Up", rest_seconds: 90, sets: [{ type: "normal", reps: 8 }] },
+      ],
+    };
+    const steps = topSteps(r);
+    // A 2-round block, then a flat Pull Up set after it.
+    expect(steps.map(key)).toEqual(["repeat", "interval"]);
+    const group = steps[0];
+    expect(group).toMatchObject({ type: "RepeatGroupDTO", numberOfIterations: 2, skipLastRestStep: false });
+    const children = group.workoutSteps as Step[];
+    expect(children.map(key)).toEqual(["interval", "interval", "rest"]);
+    // the block's rest stays because the Pull Up comes after it
+    expect(children[2]).toMatchObject({ endConditionValue: 75 });
+  });
+
+  it("a superset with a varied member stays interleaved, not a block (#806)", () => {
+    const r: HevyRoutine = {
+      exercises: [
+        { title: "Bench Press (Barbell)", rest_seconds: 90, superset_id: 1, sets: [
+          { type: "normal", reps: 10, weight_kg: 60 },
+          { type: "normal", reps: 8, weight_kg: 60 },
+          { type: "normal", reps: 8, weight_kg: 60 },
+        ] },
+        { title: "Bent Over Row (Barbell)", rest_seconds: 90, superset_id: 1, sets: [1, 2, 3].map(() => ({ type: "normal", reps: 12, weight_kg: 50 })) },
+      ],
+    };
+    const steps = topSteps(r);
+    // Bench is 10/8/8, so the superset is not uniform and must stay interleaved.
+    expect(steps.some((s) => s.type === "RepeatGroupDTO")).toBe(false);
+    expect(steps.filter((s) => key(s) === "interval").map((s) => s.endConditionValue)).toEqual([10, 12, 8, 12, 8, 12]);
+  });
+
+  it("a superset with a warmup set stays interleaved, not a block (#806)", () => {
+    const r: HevyRoutine = {
+      exercises: [
+        { title: "Bench Press (Barbell)", rest_seconds: 90, superset_id: 1, sets: [
+          { type: "warmup", reps: 10, weight_kg: 40 },
+          { type: "normal", reps: 8, weight_kg: 60 },
+        ] },
+        { title: "Bent Over Row (Barbell)", rest_seconds: 90, superset_id: 1, sets: [1, 2].map(() => ({ type: "normal", reps: 12, weight_kg: 50 })) },
+      ],
+    };
+    const steps = topSteps(r);
+    // A warmup makes the member non-uniform, so the superset stays flat.
+    expect(steps.some((s) => s.type === "RepeatGroupDTO")).toBe(false);
+    expect(steps[0]).toMatchObject({ stepType: { stepTypeKey: "warmup" } });
+  });
+
+  it("a one-round superset stays flat, with no repeat block (#806)", () => {
+    const r: HevyRoutine = {
+      exercises: [
+        { title: "Bench Press (Barbell)", rest_seconds: 90, superset_id: 1, sets: [{ type: "normal", reps: 10, weight_kg: 60 }] },
+        { title: "Bent Over Row (Barbell)", rest_seconds: 90, superset_id: 1, sets: [{ type: "normal", reps: 12, weight_kg: 50 }] },
+      ],
+    };
+    const steps = topSteps(r);
+    // One round each, so there is nothing to repeat; just the two sets.
+    expect(steps.map(key)).toEqual(["interval", "interval"]);
+    expect(steps.some((s) => s.type === "RepeatGroupDTO")).toBe(false);
   });
 
   it("a superset with uneven set counts interleaves and keeps the rest before the next exercise (#801)", () => {
