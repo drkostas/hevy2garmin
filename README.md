@@ -547,6 +547,14 @@ a specific watch. The destination is always Garmin Connect, so you need a Garmin
 account; the watch brand you wear at the gym doesn't matter. It runs in the
 browser/cloud, not on the watch.
 
+**My dashboard shows "410 GONE" or "This deployment was removed according to its retention policy".**
+That is the one-off deployment link expiring, not your app. Vercel keeps each build at a long random
+link for a while and then removes it, but your project's main link stays live and always points to the
+current build. Open your project on [vercel.com](https://vercel.com), use the domain shown at the top
+of the project page as your dashboard, and bookmark that one rather than the link you opened right after
+deploying. If the main link also fails, open the latest deployment and click **Redeploy**. Your Hevy
+key, Garmin login and sync history live in the database, so nothing is lost either way.
+
 **Every workout appears twice on Strava.**
 This happens when both Hevy and Garmin are connected to Strava. Hevy sends the
 workout to Strava itself, hevy2garmin sends the same workout to Garmin, and
