@@ -90,11 +90,22 @@ export async function uploadFit(
   // risk). The exclusions matter here: on a replace the watch copy sits at the
   // same start time, so without them this resolves to the activity the caller is
   // about to delete and every later call 404s on a dead id (#596).
+  //
+  // Garmin has accepted the import by now, so a lookup that fails does not fail the
+  // upload: it returns with no activity id, as when the lookup finds nothing, and
+  // the caller resolves the id later. Letting the error out would be wrong twice.
+  // The caller would record a failed upload for an activity that is on Garmin, and
+  // under a rate limiter a 429 here would run this function again and post the
+  // same FIT a second time (#834).
   if (!activityId && workoutStart) {
-    for (const wait of [3, 5, 10]) {
-      await sleep(wait);
-      activityId = await findActivityByStartTime(client, workoutStart, excludeActivityIds);
-      if (activityId) break;
+    try {
+      for (const wait of [3, 5, 10]) {
+        await sleep(wait);
+        activityId = await findActivityByStartTime(client, workoutStart, excludeActivityIds);
+        if (activityId) break;
+      }
+    } catch {
+      activityId = null;
     }
   }
   return { uploadId, activityId };
