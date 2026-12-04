@@ -15,3 +15,4 @@ export * from "./intervals";
 export * from "./exercise-sets";
 export * from "./hr";
 export * from "./photos";
+export * from "./routines";
