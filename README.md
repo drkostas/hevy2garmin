@@ -372,6 +372,21 @@ Leave `GITHUB_PAT` and `GITHUB_REPO` unset on a self-hosted box. With both set, 
 
 The dashboard's **Auto-sync** toggle and interval schedule that GitHub Actions workflow, so on a self-hosted box they change nothing. Set `H2G_SERVER_SYNC_SCHEDULE` to how often your scheduler runs, in words (`every 2 hours`): the dashboard and Settings then show that schedule in place of the toggle, the interval and the GitHub token, and **Sync all** says it runs on the server.
 
+### Syncing on a Hevy webhook
+
+Hevy can call the dashboard each time you save a workout, so it syncs within minutes instead of at the next scheduled run. This needs Hevy Pro and a dashboard that Hevy can reach over HTTPS.
+
+1. Go to [Hevy Settings](https://hevyapp.com/settings) > Developer > **Webhooks**.
+2. Set the URL to `https://<your-domain>/api/cron/webhook`, with your `H2G_BASE_PATH` before `/api` if you set one. Hevy does not follow redirects, so give the final address: `https`, and no trailing slash.
+3. Set **Authorization header** to `Bearer <CRON_SECRET>`, the word `Bearer` included. Hevy sends the field as the whole header, and the route answers `401` without it.
+4. Save it, then save a workout in Hevy. The dashboard's log shows `[webhook] attempt 1/3: synced "<workout name>"` once it has gone through.
+
+On a self-hosted server the route answers `200` at once and stages the sync in the background, because the watch's own activity usually reaches Garmin a few minutes after the workout is saved in Hevy. It waits `WEBHOOK_DELAY_SECONDS` (300), then tries to merge into the watch activity up to `WEBHOOK_MAX_ATTEMPTS` (3) times, `WEBHOOK_RETRY_INTERVAL_SECONDS` (600) apart. Only the last attempt uploads a new activity, so a workout with no watch recording still syncs. At most `WEBHOOK_MAX_INFLIGHT` (4) staged syncs run at once; past that a webhook is declined, still with a `200`. On Vercel the process stops at the response, so the route runs one sync inline that respects the grace period, and a workout saved moments ago usually waits for the next scheduled run.
+
+Hevy wants a `200` within 5 seconds. It retries anything else, other 2xx codes included, after 1, 5 and 15 minutes. If the last retry fails too, Hevy removes the webhook and emails you; save it again once the endpoint is fixed. A wrong **Authorization header** is the usual cause.
+
+Keep the scheduled sync running alongside the webhook. A restart drops staged syncs that have not run yet, and the next scheduled run picks those workouts up.
+
 ### Removing duplicates from intervals.icu
 
 The `replace` watch strategy deletes the watch recording from Garmin once the named activity is uploaded, so Garmin ends up with one activity. Garmin deletions do not propagate, though: if you also sync Garmin to [intervals.icu](https://intervals.icu), the copy it already pulled stays there, and every merged workout leaves a duplicate behind.
