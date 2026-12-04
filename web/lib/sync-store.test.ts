@@ -10,6 +10,7 @@ const ps = vi.hoisted(() => ({
   deletePending: vi.fn(async (_id: string, _sql: unknown) => true),
   completePending: vi.fn(async (_id: string, _opts: unknown, _sql: unknown) => {}),
   markSynced: vi.fn(async (_id: string, _opts: unknown, _sql: unknown) => {}),
+  knownGarminActivityIds: vi.fn(async (_id: string, _sql: unknown) => new Set(["900"])),
 }));
 vi.mock("./pending-store", () => ps);
 vi.mock("./db", () => ({ getDb: () => ({}) }));
@@ -47,6 +48,10 @@ describe("postgresSyncStore binds the engine's SyncStore to pending-store for on
     await store.updatePending("w1", { phase: "processing", last_error: "x" });
     expect(ps.updatePending).toHaveBeenCalledWith("w1", { phase: "processing", last_error: "x" }, SQL);
   });
+  it("knownGarminActivityIds names the workout to leave out (#820)", async () => {
+    expect(await store.knownGarminActivityIds("w1")).toEqual(new Set(["900"]));
+    expect(ps.knownGarminActivityIds).toHaveBeenCalledWith("w1", SQL);
+  });
   it("deletePending", async () => {
     expect(await store.deletePending("w1")).toBe(true);
     expect(ps.deletePending).toHaveBeenCalledWith("w1", SQL);
@@ -63,10 +68,12 @@ describe("postgresSyncStore binds the engine's SyncStore to pending-store for on
     // Garmin or Hevy, not the exact count. The merge methods are bookkeeping
     // too: durable storage for the pre-merge backup and the circuit-breaker
     // count, both of which have to outlive a serverless request (#585, #598).
+    // knownGarminActivityIds is a ledger read (#820).
     expect(Object.keys(store).sort()).toEqual([
       "claimPending", "clearMergeBackup", "completePending", "deletePending", "getPending",
-      "isSynced", "loadMergeBackup", "loadMergeFailures", "loadPendingIds", "loadSyncedIds",
-      "markSynced", "recordSyncLog", "saveMergeBackup", "saveMergeFailures", "updatePending",
+      "isSynced", "knownGarminActivityIds", "loadMergeBackup", "loadMergeFailures", "loadPendingIds",
+      "loadSyncedIds", "markSynced", "recordSyncLog", "saveMergeBackup", "saveMergeFailures",
+      "updatePending",
     ]);
   });
 });

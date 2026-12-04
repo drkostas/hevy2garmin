@@ -14,6 +14,7 @@ import {
   deletePending,
   getPending,
   isSynced,
+  knownGarminActivityIds,
   loadPendingIds,
   loadSyncedIds,
   markSynced,
@@ -31,6 +32,7 @@ import {
  * change nobody remembers to make.
  */
 type MergeCapableSyncStore = SyncStore & {
+  knownGarminActivityIds(exceptHevyId: string): Promise<Set<string>>;
   loadMergeBackup(activityId: number): Promise<Record<string, unknown> | null>;
   saveMergeBackup(activityId: number, sets: Record<string, unknown>): Promise<void>;
   clearMergeBackup(activityId: number): Promise<void>;
@@ -49,6 +51,7 @@ export function postgresSyncStore(sql: Sql): MergeCapableSyncStore {
     deletePending: (hevyId) => deletePending(hevyId, sql),
     completePending: (hevyId, opts: MarkSyncedOpts) => completePending(hevyId, opts, sql),
     markSynced: (hevyId, opts: MarkSyncedOpts) => markSynced(hevyId, opts, sql),
+    knownGarminActivityIds: (exceptHevyId) => knownGarminActivityIds(exceptHevyId, sql),
     recordSyncLog: (entry: SyncLogEntry) => recordSyncLog(entry, sql),
     loadMergeBackup: (activityId) => loadMergeBackup(activityId, sql),
     saveMergeBackup: (activityId, sets) => saveMergeBackup(activityId, sets, sql),
