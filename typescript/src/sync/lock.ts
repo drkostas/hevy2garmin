@@ -38,6 +38,12 @@ export const SYNC_LOCK_KEY = "sync";
 export interface LockBackend {
   acquire(key: string, staleAfterMs: number, now: number): Promise<string | null>;
   release(key: string, token: string): Promise<void>;
+  /**
+   * Mark the lock as taken now, if `token` still holds it. Returns false when
+   * the lock was lost. Optional: a backend without it cannot keep a long run's
+   * lock fresh, so `withSyncLock` then leaves it to go stale as before.
+   */
+  renew?(key: string, token: string, now: number): Promise<boolean>;
 }
 
 let tokenCounter = 0;
@@ -73,6 +79,61 @@ export function createMemoryLockBackend(): LockBackend {
       const current = held.get(key);
       if (current && current.token === token) held.delete(key);
     },
+    async renew(key, token, now) {
+      const current = held.get(key);
+      if (!current || current.token !== token) return false;
+      current.takenAt = now;
+      return true;
+    },
+  };
+}
+
+/**
+ * Any tagged-template SQL function: postgres.js's `sql`, Neon's, or a wrapper
+ * over `pg`. Only the rows a statement returns are read.
+ */
+export type TaggedSql = (strings: TemplateStringsArray, ...values: any[]) => PromiseLike<readonly any[]>;
+
+/** The `app_cache` key a lock is kept under, as the web app has always named it. */
+export const LOCK_ROW_PREFIX = "sync_lock:";
+
+/**
+ * A lock kept in the `app_cache` table (key text primary key, value jsonb,
+ * updated_at), which hevy2garmin's Postgres schema already has.
+ *
+ * Taking the lock is one statement: insert the row, or replace it only when
+ * the holder's last mark is older than the stale cut-off. Two runs starting in
+ * the same instant therefore cannot both win, which a read followed by a write
+ * allows. Release and renew match on the token, so a run that was taken over
+ * cannot touch the new holder's lock.
+ */
+export function appCacheLockBackend(sql: TaggedSql): LockBackend {
+  return {
+    async acquire(key, staleAfterMs, now) {
+      const rowKey = LOCK_ROW_PREFIX + key;
+      const token = newToken();
+      const value = JSON.stringify({ token, takenAt: now });
+      // With takeover off, no held lock is ever stale: the cut-off is before any mark.
+      const cutoff = staleAfterMs > 0 ? now - staleAfterMs : -1;
+      const rows = await sql`
+        INSERT INTO app_cache (key, value, updated_at)
+        VALUES (${rowKey}, ${value}::jsonb, NOW())
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+        WHERE COALESCE((app_cache.value->>'takenAt')::bigint, 0) <= ${cutoff}
+           OR app_cache.value->>'token' IS NULL
+        RETURNING value->>'token' AS token`;
+      return rows[0]?.token === token ? token : null;
+    },
+    async release(key, token) {
+      await sql`DELETE FROM app_cache WHERE key = ${LOCK_ROW_PREFIX + key} AND value->>'token' = ${token}`;
+    },
+    async renew(key, token, now) {
+      const rows = await sql`
+        UPDATE app_cache SET value = jsonb_set(value, '{takenAt}', to_jsonb(${now}::bigint)), updated_at = NOW()
+        WHERE key = ${LOCK_ROW_PREFIX + key} AND value->>'token' = ${token}
+        RETURNING key`;
+      return rows.length > 0;
+    },
   };
 }
 
@@ -100,6 +161,8 @@ export interface SyncLockHandle {
   key: string;
   token: string;
   release(): Promise<void>;
+  /** Mark the lock as taken now. False when it was lost or the backend cannot renew. */
+  renew(): Promise<boolean>;
 }
 
 /**
@@ -126,11 +189,34 @@ export async function acquireSyncLock(options: SyncLockOptions = {}): Promise<Sy
       released = true;
       await backend.release(key, token);
     },
+    async renew() {
+      if (released || !backend.renew) return false;
+      return backend.renew(key, token, now());
+    },
   };
 }
 
 /** The outcome of `withSyncLock`: either the work ran, or the lock was busy. */
 export type SyncLockRun<T> = { ran: true; value: T } | { ran: false; value: null };
+
+export interface WithSyncLockOptions extends SyncLockOptions {
+  /**
+   * Keep the lock fresh while `fn` runs, for at most this long. A run longer
+   * than the stale period would otherwise be taken over while it still works.
+   * Past the cap the refreshing stops, so a run that hangs can still be taken
+   * over, and a run that crashes stops refreshing at once. Default 0, no
+   * refreshing. Needs a backend with `renew` and a stale period above 0.
+   */
+  maxHoldMs?: number;
+  /** Injectable timer, for tests. Default: unref'd `setTimeout`. */
+  schedule?: (fn: () => void, ms: number) => { cancel(): void };
+}
+
+const unrefTimer = (fn: () => void, ms: number) => {
+  const t = setTimeout(fn, ms);
+  (t as { unref?: () => void }).unref?.();
+  return { cancel: () => clearTimeout(t) };
+};
 
 /**
  * Run `fn` while holding the sync lock, or report that it was busy.
@@ -138,16 +224,42 @@ export type SyncLockRun<T> = { ran: true; value: T } | { ran: false; value: null
  * The lock is released in a `finally`, so a throwing `fn` cannot leave it held
  * for the whole timeout. The error still propagates: a failed sync is the
  * caller's to handle, and swallowing it here would hide it.
+ *
+ * With `maxHoldMs`, the lock is renewed three times per stale period while
+ * `fn` runs, until `maxHoldMs` has passed since it was taken.
  */
 export async function withSyncLock<T>(
   fn: () => Promise<T>,
-  options: SyncLockOptions = {},
+  options: WithSyncLockOptions = {},
 ): Promise<SyncLockRun<T>> {
   const handle = await acquireSyncLock(options);
   if (!handle) return { ran: false, value: null };
+  const staleAfterMs = options.staleAfterMs ?? SYNC_LOCK_TIMEOUT_MS;
+  const maxHoldMs = options.maxHoldMs ?? 0;
+  const schedule = options.schedule ?? unrefTimer;
+  const now = options.now ?? Date.now;
+  const takenAt = now();
+  let timer: { cancel(): void } | null = null;
+  let stopped = false;
+  const beat = () => {
+    timer = null;
+    if (stopped || now() - takenAt >= maxHoldMs) return;
+    void handle.renew().then(
+      (held) => {
+        if (held && !stopped) timer = schedule(beat, staleAfterMs / 3);
+      },
+      // A failed renew is retried at the next beat; the lock is not given up.
+      () => {
+        if (!stopped) timer = schedule(beat, staleAfterMs / 3);
+      },
+    );
+  };
+  if (maxHoldMs > 0 && staleAfterMs > 0) timer = schedule(beat, staleAfterMs / 3);
   try {
     return { ran: true, value: await fn() };
   } finally {
+    stopped = true;
+    (timer as { cancel(): void } | null)?.cancel();
     await handle.release();
   }
 }

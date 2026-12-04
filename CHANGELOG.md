@@ -41,6 +41,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `init` no longer reports a Garmin login it could not save. It checks the token folder can be written before asking for the password, and says so if the token file did not appear afterwards. In Docker on Linux a host folder that Docker created belongs to root, and the image runs as uid 999, so the login was lost and every later run failed with "No cached tokens" (#651, #653).
 - The Docker section of the README mounts both folders for `init`, recommends named volumes, explains uid 999 for host folders, and tells docker-compose users how to reuse their old volumes (#651, #652).
 
+## [0.22.0 (npm)] - 2026-12-04
+
+### Added
+
+- The staged webhook sync is in the engine, moved from the web app so any long-running host can stage its webhook the same way: wait, try merge-only up to the last attempt, and upload a fresh activity only on that one. `runStagedSync`, `startStagedSync`, `webhookRetryConfig` and `WEBHOOK_DEFAULTS` keep their behaviour and the `WEBHOOK_*` variable names. An attempt answers with any result that has a `status` (and the workout, for the next attempt and the log), so `SyncOneResult` and a host's own answer both fit, and `deps.log` takes the runner's lines (#832).
+- `appCacheLockBackend(sql)` keeps the sync lock in the `app_cache` table, under the key the web app already uses (`sync_lock:<name>`). Taking a free or stale lock is one conditional upsert, so of several runs that start together exactly one wins, where the web app's store reads the row and then writes it. Release and renew match on the holder's token. It takes any tagged-template SQL function (postgres.js, Neon, or a wrapper over `pg`) (#832).
+- A long run keeps its lock. `LockBackend` gains an optional `renew`, the handle a `renew()`, and `withSyncLock` a `maxHoldMs`: while the work runs, the lock is renewed three times per stale period until `maxHoldMs` has passed since it was taken. A run that hangs past the cap can still be taken over, and a crashed run stops renewing at once. Without `maxHoldMs` nothing changes (#832).
+
 ## [0.21.0 (npm)] - 2026-12-04
 
 ### Added
