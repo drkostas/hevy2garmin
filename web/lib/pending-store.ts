@@ -407,3 +407,21 @@ export async function loadPendingIds(sql: Sql = getDb()): Promise<Set<string>> {
   const rows = await sql`SELECT hevy_id FROM pending_uploads`;
   return new Set(rows.map((r) => String(r.hevy_id)));
 }
+
+/**
+ * Garmin activity ids the ledger maps to a workout other than `exceptHevyId`,
+ * from finished syncs and in-flight uploads alike (#820). The engine never lets a
+ * second workout match, merge into or resolve to one of these, which is what
+ * keeps two workouts that start close together on two activities. The same
+ * query as the Python backends' `known_garmin_activity_ids` (#797).
+ */
+export async function knownGarminActivityIds(exceptHevyId: string, sql: Sql = getDb()): Promise<Set<string>> {
+  const rows = await sql`
+    SELECT garmin_activity_id FROM synced_workouts
+    WHERE garmin_activity_id IS NOT NULL AND hevy_id <> ${exceptHevyId}
+    UNION
+    SELECT garmin_activity_id FROM pending_uploads
+    WHERE garmin_activity_id IS NOT NULL AND hevy_id <> ${exceptHevyId}
+  `;
+  return new Set(rows.map((r) => String(r.garmin_activity_id)));
+}
