@@ -41,6 +41,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `init` no longer reports a Garmin login it could not save. It checks the token folder can be written before asking for the password, and says so if the token file did not appear afterwards. In Docker on Linux a host folder that Docker created belongs to root, and the image runs as uid 999, so the login was lost and every later run failed with "No cached tokens" (#651, #653).
 - The Docker section of the README mounts both folders for `init`, recommends named volumes, explains uid 999 for host folders, and tells docker-compose users how to reuse their old volumes (#651, #652).
 
+## [0.19.0 (npm)] - 2026-12-04
+
+### Added
+
+- `parseStartDate`, `withinSyncWindow` and a per-workout `isWithinSyncWindow` give the sync start date's rule, moved into the engine from the web app (#647) so any host applies the same one. A stored value that is not a `YYYY-MM-DD` date means no window, the date is the start of that day in UTC, a workout on that day is kept, and so is one whose start time cannot be read (#825).
+- `editedSinceSync(updatedAt, syncedUpdatedAt)` says whether a synced workout was edited in Hevy after it synced, and `timestampSeconds` is the reading it compares by, moved from the web app's Edited in Hevy badge (#701). Both are compared in whole seconds, a time with no zone is UTC, and a version that was never recorded or cannot be read is never reported as edited (#825).
+
 ## [0.18.0 (npm)] - 2026-12-04
 
 ### Added

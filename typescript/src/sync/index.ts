@@ -9,3 +9,5 @@ export * from "./merge";
 export * from "./run-log";
 export * from "./grace";
 export * from "./lock";
+export * from "./window";
+export * from "./edited";
