@@ -228,6 +228,48 @@ export async function deleteActivity(client: GarminClient, activityId: number): 
   if (![200, 204].includes(res.status)) throw new Error(`delete activity ${activityId} → ${res.status}`);
 }
 
+/** A Garmin request that failed, with its HTTP status, so a caller can tell "already gone" (404) apart. */
+export class GarminHttpError extends Error {
+  constructor(
+    readonly method: string,
+    readonly path: string,
+    readonly status: number,
+  ) {
+    super(`Garmin ${method} ${path} → ${status}`);
+    this.name = "GarminHttpError";
+  }
+}
+
+/**
+ * DELETE a connectapi path, such as a saved workout or a calendar entry (#829).
+ *
+ * garmin-auth's client had no DELETE before 0.9, so this sends the request the
+ * way `deleteActivity` does, with one token refresh on a 401. A 404 resolves as
+ * "gone", since the thing is then already deleted, often in Garmin Connect
+ * itself. Any other failure throws a `GarminHttpError`.
+ */
+export async function deleteConnectApi(client: GarminClient, path: string): Promise<"deleted" | "gone"> {
+  const url = `https://connectapi.${client.domain}${path}`;
+  const req = () =>
+    fetch(url, {
+      method: "DELETE",
+      headers: nativeHeaders(client.di_token ?? "", {
+        Accept: "application/json",
+        "X-Lang": "en",
+        "X-GCExperience": "GC5",
+        "Accept-Language": "en-US,en;q=0.9",
+      }),
+    });
+  let res = await req();
+  if (res.status === 401) {
+    await client.refreshDiToken();
+    res = await req();
+  }
+  if (res.status === 404) return "gone";
+  if (!res.ok) throw new GarminHttpError("DELETE", path, res.status);
+  return "deleted";
+}
+
 /**
  * The original file Garmin holds for an activity, which for a watch recording
  * is the device FIT and the only place its per-second heart rate exists.

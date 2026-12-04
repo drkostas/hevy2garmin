@@ -41,6 +41,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `init` no longer reports a Garmin login it could not save. It checks the token folder can be written before asking for the password, and says so if the token file did not appear afterwards. In Docker on Linux a host folder that Docker created belongs to root, and the image runs as uid 999, so the login was lost and every later run failed with "No cached tokens" (#651, #653).
 - The Docker section of the README mounts both folders for `init`, recommends named volumes, explains uid 999 for host folders, and tells docker-compose users how to reuse their old volumes (#651, #652).
 
+## [0.21.0 (npm)] - 2026-12-04
+
+### Added
+
+- Hevy routines to Garmin planned workouts in the engine, moved from the web app so any host can use them. `routineToGarminWorkout` builds the workout as before (supersets, a repeat block for uniform sets, rest steps, kg or lb, the description marker) and now takes `customMappings`, so the user's own exercise mappings apply to routines as they do to workouts. `routineGateway(client)` holds the planned-workout calls (create, list, read, delete, schedule, unschedule) over one rate limiter, and a delete Garmin answers with 404 resolves as `gone`. `syncRoutine`, `syncAllRoutines`, `scheduleRoutine`, `unscheduleRoutine`, `removeRoutine` and `reconcileMissingRoutines` work over a `RoutineStore` the host implements, so each host keeps its own tables. `parseWorkoutLibrary`, `staleWorkoutIds`, `workoutContentHash`, `recurringDates` and `todayInZone` come along. The content hash is computed in plain TypeScript and still matches Python's byte for byte (#829).
+- `deleteConnectApi(client, path)` sends a connectapi DELETE with one token refresh on a 401, and `GarminHttpError` carries the status of a request that failed (#829).
+
+### Changed
+
+- Booking a routine on a date it is already booked on leaves the existing entry and reports `already`, so asking twice never makes two calendar entries. Taking a routine off a date removes every entry on that date (#829).
+
 ## [0.20.0 (npm)] - 2026-12-04
 
 ### Added
