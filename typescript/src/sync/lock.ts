@@ -210,7 +210,18 @@ export interface WithSyncLockOptions extends SyncLockOptions {
   maxHoldMs?: number;
   /** Injectable timer, for tests. Default: unref'd `setTimeout`. */
   schedule?: (fn: () => void, ms: number) => { cancel(): void };
+  /**
+   * Called when the lock could not be released after `fn` finished. The run's
+   * own result or error is still what `withSyncLock` returns, and the lock frees
+   * itself after the stale period. Default: a console warning.
+   */
+  onReleaseError?: (err: unknown) => void;
 }
+
+const warnReleaseError = (err: unknown) =>
+  console.warn(
+    `[sync-lock] the lock could not be released (${err instanceof Error ? err.message : String(err)}); it frees itself after the stale period`,
+  );
 
 const unrefTimer = (fn: () => void, ms: number) => {
   const t = setTimeout(fn, ms);
@@ -224,6 +235,10 @@ const unrefTimer = (fn: () => void, ms: number) => {
  * The lock is released in a `finally`, so a throwing `fn` cannot leave it held
  * for the whole timeout. The error still propagates: a failed sync is the
  * caller's to handle, and swallowing it here would hide it.
+ *
+ * A release that fails does not change the outcome. `fn` has finished by then,
+ * so its result or its error is returned, and the failed release goes to
+ * `onReleaseError` (#836).
  *
  * With `maxHoldMs`, the lock is renewed three times per stale period while
  * `fn` runs, until `maxHoldMs` has passed since it was taken.
@@ -260,6 +275,10 @@ export async function withSyncLock<T>(
   } finally {
     stopped = true;
     (timer as { cancel(): void } | null)?.cancel();
-    await handle.release();
+    try {
+      await handle.release();
+    } catch (err) {
+      (options.onReleaseError ?? warnReleaseError)(err);
+    }
   }
 }

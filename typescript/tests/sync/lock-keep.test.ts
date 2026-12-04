@@ -266,3 +266,37 @@ describe("appCacheLockBackend", () => {
     expect(await acquireSyncLock({ backend, now: () => 5 })).not.toBeNull();
   });
 });
+
+describe("a lock that cannot be released (#836)", () => {
+  function failingRelease(): LockBackend {
+    const base = createMemoryLockBackend();
+    return { ...base, release: async () => { throw new Error("connection reset"); } };
+  }
+
+  it("returns the work's result, and reports the release on its own", async () => {
+    const errors: unknown[] = [];
+    const run = await withSyncLock(async () => 42, { backend: failingRelease(), onReleaseError: (e) => errors.push(e) });
+    expect(run).toEqual({ ran: true, value: 42 });
+    expect(errors.map((e) => (e as Error).message)).toEqual(["connection reset"]);
+  });
+
+  it("keeps the work's own error rather than the release's", async () => {
+    const errors: unknown[] = [];
+    const run = withSyncLock(async () => { throw new Error("Garmin 503"); }, {
+      backend: failingRelease(),
+      onReleaseError: (e) => errors.push(e),
+    });
+    await expect(run).rejects.toThrow("Garmin 503");
+    expect(errors).toHaveLength(1);
+  });
+
+  it("warns by default", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await withSyncLock(async () => "done", { backend: failingRelease() })).toEqual({ ran: true, value: "done" });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("connection reset"));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
