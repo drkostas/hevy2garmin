@@ -45,6 +45,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A merge into a watch recording carries the values Garmin measured. `CandidateActivity` keeps `calories`, `averageHR` and `maxHR` from Garmin's activity list, `garminMeasured()` returns them rounded (null when missing or 0, and null altogether for our own uploads), and `mergeIntoWatchActivity`'s outcome carries them as `measured`. `generateDescription` takes them as an optional fourth argument, so a caller writes Garmin's calories and heart rate instead of the 90 bpm estimate a merge without heart-rate samples used to produce (#805).
 
+## [0.15.0 (npm)] - 2026-10-18
+
+### Fixed
+
+- A merge into a watch recording keeps the watch's own set and rest timing. Hevy's API sends no per-set time for strength sets, so the merge gave every set a made-up duration scaled to the activity, and every set came out the same length. `mergeIntoWatchActivity` now maps Hevy's sets onto the watch's active sets by position with `applyExistingTiming` and writes only the exercise names, reps and weights, keeping each set's start time and duration from the watch. When the two disagree on the number of sets, the made-up timing stands. The new option `preserveWatchTiming` (default `true`) turns it off (#748).
+
 ## [0.14.0 (npm)] - 2026-10-12
 
 ### Fixed
