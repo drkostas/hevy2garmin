@@ -41,6 +41,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `init` no longer reports a Garmin login it could not save. It checks the token folder can be written before asking for the password, and says so if the token file did not appear afterwards. In Docker on Linux a host folder that Docker created belongs to root, and the image runs as uid 999, so the login was lost and every later run failed with "No cached tokens" (#651, #653).
 - The Docker section of the README mounts both folders for `init`, recommends named volumes, explains uid 999 for host folders, and tells docker-compose users how to reuse their old volumes (#651, #652).
 
+## [0.18.0 (npm)] - 2026-12-04
+
+### Added
+
+- `syncWorkoutPhotos` puts a workout's Hevy photos on the Garmin activity it synced to, moved into the engine from the web app (#237) so any host can run the same step. The record of what went up is a `PhotoStore`, with `sqlPhotoStore` over the `synced_media` table (`SYNCED_MEDIA_TABLE` creates it). The upload is passed in as garmin-auth's `uploadActivityImage`. `photoActivityId`, `photoUrlRefusal`, `imageMediaUrls`, `PHOTO_HOSTS` and `MAX_PHOTO_BYTES` come with it. The web app keeps its own copy until its pin reaches this release.
+- `unmappedExercises(workouts, custom)` lists the exercises that would reach Garmin as Unknown, most frequent first. A name with a user mapping is never listed, matched by its exact name, its case or its letters and digits, the way `lookupExercise` matches it (the web app's list matched only the lowercase name).
+- `EXERCISE_CATEGORY_NAMES`, `EXERCISE_CATEGORY_OPTIONS` and `exerciseCategoryName` give Garmin's exercise categories with readable names, for a mapping picker. A test checks each id against the FIT profile.
+
 ## [0.17.0 (npm)] - 2026-12-04
 
 ### Added

@@ -101,6 +101,28 @@ re-uploaded), and an atomic claim on the in-flight row so two workers never
 race. `reconcilePending` and `retryPending` recover a stuck upload the same
 way, checking Garmin before ever re-uploading.
 
+### Workout photos on the Garmin activity
+
+After a live sync that ends on an activity, `photoActivityId(result)` gives its id, and `syncWorkoutPhotos` uploads the workout's images (never its videos) in display order. Only `https` URLs on Hevy's photo hosts are fetched, redirects are refused, and anything over 15 MB is skipped. The store records each photo per workout and activity, so a second run uploads only what is new. A failed photo is logged and tried again next time, and the call never throws.
+
+```ts
+import { uploadActivityImage } from "garmin-auth"; // 0.9.0 or later
+import { photoActivityId, sqlPhotoStore, syncWorkoutPhotos, SYNCED_MEDIA_TABLE } from "hevy2garmin";
+
+// once: await sql.query(SYNCED_MEDIA_TABLE)
+const activityId = photoActivityId(result);
+if (activityId) {
+  await syncWorkoutPhotos({
+    store: sqlPhotoStore(sql), // or your own PhotoStore
+    hevyId: workout.id,
+    activityId,
+    workout, // the Hevy workout as fetched, with its `media`
+    client: async () => garminClient, // only called when there is something to upload
+    upload: uploadActivityImage,
+  });
+}
+```
+
 ## API
 
 Every module is also a subpath (`hevy2garmin/muscle-groups`, `hevy2garmin/match`, `hevy2garmin/fit`, `hevy2garmin/sync`, ...), so a consumer that only needs a table does not load the Garmin client and its `garmin-auth` peer.
@@ -120,6 +142,9 @@ Every module is also a subpath (`hevy2garmin/muscle-groups`, `hevy2garmin/match`
 | `isUnsynced` / `filterUnsynced` / `pickNextUnsynced` / `summarizeDedup` | Pure dedup decisions over a workout list. |
 | `generateDescription` | The activity description text every upload path attaches. |
 | `matchHevyToGarmin` / `toUtcDate` | Pair Hevy workouts with activities Garmin already holds, by timestamp (exact, ±60 s, then closest within ±6 h), so they are never uploaded twice. |
+| `unmappedExercises` | The exercises across a list of workouts that would reach Garmin as Unknown, with how often each appears. Names with a user mapping are left out. |
+| `EXERCISE_CATEGORY_OPTIONS` / `exerciseCategoryName` | Garmin's exercise categories by id with readable names, for a mapping picker. |
+| `syncWorkoutPhotos` / `sqlPhotoStore` / `photoActivityId` | Put a workout's Hevy photos on the Garmin activity it synced to, once each (see below). |
 | `getExerciseMuscles` / `aggregateMuscleVolumes` / `MUSCLE_LABELS` / `MUSCLE_HEX` | Exercise to muscle-group mapping (primary and secondary targets) and the per-workout volume every body map draws from. |
 
 ## Develop

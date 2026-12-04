@@ -1,6 +1,6 @@
 {
   "name": "hevy2garmin",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Sync Hevy workouts to Garmin Connect (TypeScript). FIT generation, exercise mapping, and upload. The TS twin of the Python hevy2garmin.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -40,6 +40,18 @@
     "./sync": {
       "types": "./dist/sync/index.d.ts",
       "default": "./dist/sync/index.js"
+    },
+    "./unmapped": {
+      "types": "./dist/unmapped.d.ts",
+      "default": "./dist/unmapped.js"
+    },
+    "./exercise-categories": {
+      "types": "./dist/exercise-categories.d.ts",
+      "default": "./dist/exercise-categories.js"
+    },
+    "./photos": {
+      "types": "./dist/photos.d.ts",
+      "default": "./dist/photos.js"
     },
     "./package.json": "./package.json"
   },
