@@ -145,6 +145,8 @@ Every module is also a subpath (`hevy2garmin/muscle-groups`, `hevy2garmin/match`
 | `unmappedExercises` | The exercises across a list of workouts that would reach Garmin as Unknown, with how often each appears. Names with a user mapping are left out. |
 | `EXERCISE_CATEGORY_OPTIONS` / `exerciseCategoryName` | Garmin's exercise categories by id with readable names, for a mapping picker. |
 | `syncWorkoutPhotos` / `sqlPhotoStore` / `photoActivityId` | Put a workout's Hevy photos on the Garmin activity it synced to, once each (see below). |
+| `parseStartDate` / `withinSyncWindow` / `isWithinSyncWindow` | Read the sync start date (a stored `YYYY-MM-DD` value) and keep the workouts that started on or after it. |
+| `editedSinceSync` / `timestampSeconds` | Whether a synced workout was edited in Hevy after it synced, by comparing its `updated_at` with the one recorded at sync. |
 | `getExerciseMuscles` / `aggregateMuscleVolumes` / `MUSCLE_LABELS` / `MUSCLE_HEX` | Exercise to muscle-group mapping (primary and secondary targets) and the per-workout volume every body map draws from. |
 
 ## Develop
