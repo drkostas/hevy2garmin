@@ -108,6 +108,21 @@ jobs:
     defaults:
       run:
         working-directory: typescript
+    # The lock store's tests run its SQL against a real Postgres (#832).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: hevy2garmin_test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v5
 
@@ -122,6 +137,8 @@ jobs:
         run: npm run build
 
       - name: Test
+        env:
+          H2G_TEST_DATABASE_URL: postgresql://test:test@localhost:5432/hevy2garmin_test
         run: npm test
 
   check-universal:
