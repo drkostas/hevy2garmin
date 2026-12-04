@@ -147,6 +147,7 @@ Every module is also a subpath (`hevy2garmin/muscle-groups`, `hevy2garmin/match`
 | `syncWorkoutPhotos` / `sqlPhotoStore` / `photoActivityId` | Put a workout's Hevy photos on the Garmin activity it synced to, once each (see below). |
 | `parseStartDate` / `withinSyncWindow` / `isWithinSyncWindow` | Read the sync start date (a stored `YYYY-MM-DD` value) and keep the workouts that started on or after it. |
 | `editedSinceSync` / `timestampSeconds` | Whether a synced workout was edited in Hevy after it synced, by comparing its `updated_at` with the one recorded at sync. |
+| `resendIntoActivity` / `nameActivity` | Send an edited workout again into the Garmin activity it synced to, and name and describe an activity after its workout, for a host that keeps its own record of what synced. |
 | `getExerciseMuscles` / `aggregateMuscleVolumes` / `MUSCLE_LABELS` / `MUSCLE_HEX` | Exercise to muscle-group mapping (primary and secondary targets) and the per-workout volume every body map draws from. |
 
 ## Develop

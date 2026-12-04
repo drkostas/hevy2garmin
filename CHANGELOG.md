@@ -41,6 +41,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `init` no longer reports a Garmin login it could not save. It checks the token folder can be written before asking for the password, and says so if the token file did not appear afterwards. In Docker on Linux a host folder that Docker created belongs to root, and the image runs as uid 999, so the login was lost and every later run failed with "No cached tokens" (#651, #653).
 - The Docker section of the README mounts both folders for `init`, recommends named volumes, explains uid 999 for host folders, and tells docker-compose users how to reuse their old volumes (#651, #652).
 
+## [0.20.0 (npm)] - 2026-12-04
+
+### Added
+
+- `resendIntoActivity(gateway, workout, activityId, options, deps)` sends a synced workout's current version into the Garmin activity it synced to, without the engine's `SyncStore`, so a host with its own record of synced workouts can resend an edited workout. It is the resync that `syncOneWorkout` runs for `targetActivityId` (#701): the activity is read by id and found in Garmin's list by id, the sets are pushed with the backup and read-back, and it is renamed and described. It answers `resent` with what it wrote, `missing` when the activity is gone, `error` with the reason, or `dry_run`. Nothing is ever matched by time, uploaded or deleted. `keepWatchSets` leaves a watch recording's own sets as the `describe` strategy does, and the heart rate is asked for only after the sets are in (#827).
+- `nameActivity(gateway, workout, activityId, options)` renames an activity after the workout and writes its description, with Garmin's own calories and heart rate on a watch recording. Both `syncOneWorkout` and `resendIntoActivity` use it (#827).
+
+### Changed
+
+- `syncOneWorkout`'s resync path and its finish after a merge now go through `resendIntoActivity` and `nameActivity`. What they do and return is unchanged (#827).
+
 ## [0.19.0 (npm)] - 2026-12-04
 
 ### Added
