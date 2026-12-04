@@ -39,6 +39,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `init` no longer reports a Garmin login it could not save. It checks the token folder can be written before asking for the password, and says so if the token file did not appear afterwards. In Docker on Linux a host folder that Docker created belongs to root, and the image runs as uid 999, so the login was lost and every later run failed with "No cached tokens" (#651, #653).
 - The Docker section of the README mounts both folders for `init`, recommends named volumes, explains uid 999 for host folders, and tells docker-compose users how to reuse their old volumes (#651, #652).
 
+## [0.16.0 (npm)] - 2026-12-04
+
+### Fixed
+
+- A merge into a watch recording carries the values Garmin measured. `CandidateActivity` keeps `calories`, `averageHR` and `maxHR` from Garmin's activity list, `garminMeasured()` returns them rounded (null when missing or 0, and null altogether for our own uploads), and `mergeIntoWatchActivity`'s outcome carries them as `measured`. `generateDescription` takes them as an optional fourth argument, so a caller writes Garmin's calories and heart rate instead of the 90 bpm estimate a merge without heart-rate samples used to produce (#805).
+
 ## [0.14.0 (npm)] - 2026-10-12
 
 ### Fixed
