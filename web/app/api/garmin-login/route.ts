@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { workerLogin } from "@/lib/garmin-login-worker";
-import { toResponse } from "@/lib/garmin-login-response";
-import { cooldownRemaining, formatCooldown } from "@/lib/garmin-cooldown";
+import { signInWithCooldown } from "hevy2garmin";
+import { noDatabaseResponse, toResponse } from "@/lib/garmin-login-response";
 import { getDb } from "@/lib/db";
 import { resolveDatabaseUrl } from "@/lib/database-url";
 
@@ -41,26 +41,14 @@ export async function POST(request: Request) {
     );
   }
 
-  // Refuse while Garmin's cooldown is running. The cooldown was being recorded
-  // and never read, so a rate-limited user could press sign in again straight
-  // away, and every attempt deepens Garmin's own timer (#609).
-  try {
-    const remaining = await cooldownRemaining(getDb());
-    if (remaining > 0) {
-      return NextResponse.json(
-        {
-          status: "rate_limited",
-          error: `Garmin rate-limited this account's sign-ins. Try again in ${formatCooldown(remaining)}. Signing in again before then makes the wait longer.`,
-          retry_after_seconds: remaining,
-        },
-        { status: 429 },
-      );
-    }
-  } catch {
-    // No database, or an unreadable row. A cooldown we cannot check must not
-    // block a sign-in that might be the user's only way back in.
-  }
+  // Without a database the session could not be stored, so Garmin is not asked at all.
+  const url = resolveDatabaseUrl();
+  if (!url) return noDatabaseResponse();
 
-  const result = await workerLogin(email, password);
-  return toResponse(resolveDatabaseUrl() ?? undefined, result);
+  // The engine refuses while Garmin's cooldown runs, and records a new rate limit or clears the
+  // cooldown in this same request. The browser used to record a rate limit for every
+  // rate_limited answer, refusals included, so each press during a cooldown made it longer (#843).
+  // A cooldown that cannot be read counts as none, so it never blocks the only way back in.
+  const result = await signInWithCooldown(getDb(), () => workerLogin(email, password));
+  return toResponse(url, result);
 }
