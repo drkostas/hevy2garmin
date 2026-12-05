@@ -62,7 +62,7 @@ interface CooldownState {
 async function readCooldown(sql: TaggedSql): Promise<CooldownState> {
   const rows = await sql`SELECT value FROM app_cache WHERE key = ${SIGN_IN_COOLDOWN_KEY} LIMIT 1`;
   const raw = rows[0]?.value;
-  // A driver may hand jsonb back as text.
+  // A driver that does not parse jsonb hands it back as text.
   const value = typeof raw === "string" ? JSON.parse(raw) : raw;
   return value && typeof value === "object" ? (value as CooldownState) : {};
 }
@@ -70,8 +70,9 @@ async function readCooldown(sql: TaggedSql): Promise<CooldownState> {
 /**
  * Seconds before another sign-in should be tried, or 0.
  *
- * A cooldown that cannot be read counts as none. A broken row or a database
- * hiccup must not block a sign-in that may be the only way back in.
+ * A cooldown that cannot be read counts as none, and so does one that runs past
+ * the cap. A broken row or a database hiccup must not block a sign-in that may
+ * be the only way back in, and only a sign-in that works clears the row.
  */
 export async function signInCooldownRemaining(sql: TaggedSql, now: number = Date.now()): Promise<number> {
   let state: CooldownState;
@@ -82,22 +83,32 @@ export async function signInCooldownRemaining(sql: TaggedSql, now: number = Date
   }
   const until = state.until ? Date.parse(state.until) : Number.NaN;
   if (Number.isNaN(until)) return 0;
-  return Math.max(0, Math.ceil((until - now) / 1000));
+  const remaining = Math.max(0, Math.ceil((until - now) / 1000));
+  // Nothing here writes a cooldown longer than the cap, so a row past it came from
+  // a wrong clock or a hand edit and counts as none. The minute allows for clocks
+  // that differ a little between servers.
+  return remaining > SIGN_IN_COOLDOWN_MAX_SECONDS + 60 ? 0 : Math.min(remaining, SIGN_IN_COOLDOWN_MAX_SECONDS);
 }
 
 /**
  * Record that Garmin rate-limited a sign-in, and return the new cooldown in
- * seconds. Each record doubles the last one, up to the cap. Throws when the
- * row cannot be read or written.
+ * seconds. Each record doubles the last one, up to the cap. A row that cannot
+ * be read starts the doubling again rather than keeping no cooldown. Throws
+ * when the row cannot be written.
  */
 export async function recordSignInRateLimit(sql: TaggedSql, now: number = Date.now()): Promise<number> {
-  const state = await readCooldown(sql);
-  const hits = (Number(state.hits) || 0) + 1;
+  let state: CooldownState;
+  try {
+    state = await readCooldown(sql);
+  } catch {
+    state = {};
+  }
+  const hits = Math.max(0, Math.floor(Number(state.hits) || 0)) + 1;
   const seconds = Math.min(SIGN_IN_COOLDOWN_BASE_SECONDS * 2 ** (hits - 1), SIGN_IN_COOLDOWN_MAX_SECONDS);
   const value = JSON.stringify({ until: new Date(now + seconds * 1000).toISOString(), hits, seconds });
   await sql`
     INSERT INTO app_cache (key, value, updated_at)
-    VALUES (${SIGN_IN_COOLDOWN_KEY}, ${value}::jsonb, NOW())
+    VALUES (${SIGN_IN_COOLDOWN_KEY}, ${value}::text::jsonb, NOW())
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`;
   return seconds;
 }
@@ -113,7 +124,7 @@ export async function clearSignInCooldown(sql: TaggedSql): Promise<void> {
   try {
     await sql`
       INSERT INTO app_cache (key, value, updated_at)
-      VALUES (${SIGN_IN_COOLDOWN_KEY}, ${value}::jsonb, NOW())
+      VALUES (${SIGN_IN_COOLDOWN_KEY}, ${value}::text::jsonb, NOW())
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`;
   } catch (err) {
     console.warn(
@@ -139,26 +150,32 @@ export function formatCooldown(seconds: number): string {
  * makes Garmin's own block longer. When Garmin rate-limits the attempt, the
  * cooldown is recorded here, in the same call, and the longer of Garmin's
  * wait and ours is returned. A sign-in that works clears the cooldown.
+ *
+ * The cooldown starts when the attempt returns, not when it began. A sign-in
+ * service that keeps its own cooldown from the moment Garmin answered then
+ * never outlasts this one, so its echo of that cooldown is not counted as a
+ * new rate limit.
  */
 export async function signInWithCooldown<T extends SignInResult>(
   sql: TaggedSql,
   attempt: () => Promise<T>,
-  now: number = Date.now(),
+  clock: () => number = Date.now,
 ): Promise<T | { status: "rate_limited"; retry_after_seconds: number }> {
-  const remaining = await signInCooldownRemaining(sql, now);
+  const remaining = await signInCooldownRemaining(sql, clock());
   if (remaining > 0) return { status: "rate_limited", retry_after_seconds: remaining };
 
   const result = await attempt();
   if (result.status === "rate_limited") {
     let recorded = 0;
     try {
-      recorded = await recordSignInRateLimit(sql, now);
+      recorded = await recordSignInRateLimit(sql, clock());
     } catch (err) {
       console.warn(
         `[sign-in] the rate limit could not be recorded (${err instanceof Error ? err.message : String(err)}); no cooldown is kept`,
       );
     }
-    const wait = Math.max(result.retry_after_seconds ?? 0, recorded);
+    const theirs = Number(result.retry_after_seconds);
+    const wait = Math.max(Number.isFinite(theirs) ? theirs : 0, recorded);
     return wait > 0 ? { ...result, retry_after_seconds: wait } : result;
   }
   if (result.status === "success") await clearSignInCooldown(sql);
@@ -196,7 +213,8 @@ export function signInReply(result: SignInResult): SignInReply {
         body: { status: "mfa_failed", error: "Garmin did not accept that code. Check it and try again, or ask for a new one." },
       };
     case "rate_limited": {
-      const seconds = result.retry_after_seconds && result.retry_after_seconds > 0 ? result.retry_after_seconds : null;
+      const given = Number(result.retry_after_seconds);
+      const seconds = Number.isFinite(given) && given > 0 ? given : null;
       return {
         httpStatus: 429,
         body: {

@@ -80,6 +80,25 @@ describe("signInCooldownRemaining", () => {
   });
 });
 
+describe("a cooldown row this code could not have written", () => {
+  it("counts as none when it runs past the cap, so a wrong clock or a hand edit never blocks sign-in", async () => {
+    for (const until of ["9999-12-31T00:00:00Z", 12345, "12345", new Date(T0 + 30 * HOUR * 1000).toISOString()]) {
+      const db = fakeAppCache();
+      db.rows.set(SIGN_IN_COOLDOWN_KEY, { until, hits: 1, seconds: 7200 });
+      expect(await signInCooldownRemaining(db.sql, T0)).toBe(0);
+      const attempt = vi.fn(async (): Promise<SignInResult> => ({ status: "needs_mfa", session_id: "s" }));
+      await signInWithCooldown(db.sql, attempt, () => T0);
+      expect(attempt).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("keeps a cooldown at the cap", async () => {
+    const db = fakeAppCache();
+    db.rows.set(SIGN_IN_COOLDOWN_KEY, { until: new Date(T0 + SIGN_IN_COOLDOWN_MAX_SECONDS * 1000).toISOString(), hits: 5 });
+    expect(await signInCooldownRemaining(db.sql, T0)).toBe(SIGN_IN_COOLDOWN_MAX_SECONDS);
+  });
+});
+
 describe("recordSignInRateLimit", () => {
   it("starts at 2 hours, doubles each time, and stops at 24 hours", async () => {
     const db = fakeAppCache();
@@ -97,6 +116,20 @@ describe("recordSignInRateLimit", () => {
 
   it("throws when the row cannot be written", async () => {
     await expect(recordSignInRateLimit(fakeAppCache({ failWrite: true }).sql, T0)).rejects.toThrow("disk full");
+  });
+
+  it("records a fresh cooldown when the old row cannot be read", async () => {
+    const db = fakeAppCache({ failRead: true });
+    expect(await recordSignInRateLimit(db.sql, T0)).toBe(2 * HOUR);
+    expect(db.state()).toEqual({ until: new Date(T0 + 2 * HOUR * 1000).toISOString(), hits: 1, seconds: 2 * HOUR });
+  });
+
+  it("reads a negative or fractional hit count as a whole count of at least 0", async () => {
+    for (const [hits, next] of [[-3, 2 * HOUR], [1.5, 4 * HOUR], ["2", 8 * HOUR]] as const) {
+      const db = fakeAppCache();
+      db.rows.set(SIGN_IN_COOLDOWN_KEY, { until: null, hits, seconds: 0 });
+      expect(await recordSignInRateLimit(db.sql, T0)).toBe(next);
+    }
   });
 });
 
@@ -127,7 +160,7 @@ describe("signInWithCooldown", () => {
     const db = fakeAppCache();
     await recordSignInRateLimit(db.sql, T0);
     const attempt = vi.fn(async (): Promise<SignInResult> => ({ status: "success" }));
-    const result = await signInWithCooldown(db.sql, attempt, T0 + 600_000);
+    const result = await signInWithCooldown(db.sql, attempt, () => T0 + 600_000);
     expect(attempt).not.toHaveBeenCalled();
     expect(result).toEqual({ status: "rate_limited", retry_after_seconds: 2 * HOUR - 600 });
     expect(db.state()?.hits).toBe(1);
@@ -135,7 +168,7 @@ describe("signInWithCooldown", () => {
 
   it("records a rate limit in the same call and answers with the longer wait", async () => {
     const db = fakeAppCache();
-    const short = await signInWithCooldown(db.sql, async () => ({ status: "rate_limited", retry_after_seconds: 600 }), T0);
+    const short = await signInWithCooldown(db.sql, async () => ({ status: "rate_limited", retry_after_seconds: 600 }), () => T0);
     expect(short).toEqual({ status: "rate_limited", retry_after_seconds: 2 * HOUR });
     expect(db.state()?.hits).toBe(1);
 
@@ -143,7 +176,7 @@ describe("signInWithCooldown", () => {
     const long = await signInWithCooldown(
       db.sql,
       async () => ({ status: "rate_limited", retry_after_seconds: 30 * HOUR, message: "slow down" }),
-      later,
+      () => later,
     );
     expect(long).toEqual({ status: "rate_limited", retry_after_seconds: 30 * HOUR, message: "slow down" });
     expect(db.state()?.hits).toBe(2);
@@ -152,7 +185,7 @@ describe("signInWithCooldown", () => {
   it("still answers when the rate limit cannot be recorded", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const db = fakeAppCache({ failWrite: true });
-    const result = await signInWithCooldown(db.sql, async () => ({ status: "rate_limited", retry_after_seconds: 600 }), T0);
+    const result = await signInWithCooldown(db.sql, async () => ({ status: "rate_limited", retry_after_seconds: 600 }), () => T0);
     expect(result).toEqual({ status: "rate_limited", retry_after_seconds: 600 });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("could not be recorded (disk full)"));
   });
@@ -161,7 +194,7 @@ describe("signInWithCooldown", () => {
     const db = fakeAppCache();
     await recordSignInRateLimit(db.sql, T0);
     const ok = { status: "success" as const, di_token: "a", di_refresh_token: "b", di_client_id: "c" };
-    const result = await signInWithCooldown(db.sql, async () => ok, T0 + 3 * HOUR * 1000);
+    const result = await signInWithCooldown(db.sql, async () => ok, () => T0 + 3 * HOUR * 1000);
     expect(result).toBe(ok);
     expect(db.state()).toEqual({ until: null, hits: 0, seconds: 0 });
   });
@@ -169,7 +202,7 @@ describe("signInWithCooldown", () => {
   it("writes nothing for the other outcomes", async () => {
     for (const status of ["needs_mfa", "needs_captcha", "invalid_credentials", "mfa_failed", "error"]) {
       const db = fakeAppCache();
-      const r = await signInWithCooldown(db.sql, async () => ({ status, session_id: "s" }), T0);
+      const r = await signInWithCooldown(db.sql, async () => ({ status, session_id: "s" }), () => T0);
       expect(r).toEqual({ status, session_id: "s" });
       expect(db.writes()).toBe(0);
     }
@@ -180,16 +213,32 @@ describe("signInWithCooldown", () => {
     await expect(
       signInWithCooldown(db.sql, async () => {
         throw new Error("socket hang up");
-      }, T0),
+      }, () => T0),
     ).rejects.toThrow("socket hang up");
     expect(db.writes()).toBe(0);
   });
 
   it("signs in when the cooldown cannot be read", async () => {
     const attempt = vi.fn(async (): Promise<SignInResult> => ({ status: "needs_mfa", session_id: "s" }));
-    const result = await signInWithCooldown(fakeAppCache({ failRead: true }).sql, attempt, T0);
+    const result = await signInWithCooldown(fakeAppCache({ failRead: true }).sql, attempt, () => T0);
     expect(attempt).toHaveBeenCalledOnce();
     expect(result.status).toBe("needs_mfa");
+  });
+
+  it("starts the cooldown when Garmin answered, not when the attempt began", async () => {
+    const db = fakeAppCache();
+    const times = [T0, T0 + 8_000];
+    await signInWithCooldown(db.sql, async () => ({ status: "rate_limited", retry_after_seconds: 7200 }), () => times.shift()!);
+    expect(db.state()?.until).toBe(new Date(T0 + 8_000 + 2 * HOUR * 1000).toISOString());
+  });
+
+  it("ignores a wait from the service that is not a number, and keeps its own", async () => {
+    for (const wait of [Number.NaN, "abc", Number.POSITIVE_INFINITY, null]) {
+      const db = fakeAppCache();
+      const r = await signInWithCooldown(db.sql, async () => ({ status: "rate_limited", retry_after_seconds: wait as never }), () => T0);
+      expect(r.retry_after_seconds).toBe(2 * HOUR);
+      expect(signInReply(r).body.error).toContain("about 2h");
+    }
   });
 });
 
@@ -231,6 +280,14 @@ describe("signInReply", () => {
       retry_after_seconds: null,
       error: "Garmin is limiting sign-ins for this account. Try again later.",
     });
+  });
+
+  it("says try again later for a wait that is not a positive number", () => {
+    for (const wait of [-5, 0, Number.NaN, "abc"]) {
+      const reply = signInReply({ status: "rate_limited", retry_after_seconds: wait as never });
+      expect(reply.body.retry_after_seconds).toBeNull();
+      expect(reply.body.error).toBe("Garmin is limiting sign-ins for this account. Try again later.");
+    }
   });
 
   it("passes the service's message on for an error, and answers 502 for anything unknown", () => {
