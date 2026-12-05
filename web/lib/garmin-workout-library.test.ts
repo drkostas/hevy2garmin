@@ -4,7 +4,7 @@ import {
   staleWorkoutIds,
   workoutContentHash,
 } from "./garmin-workout-library";
-import { ROUTINE_DESC_MARKER } from "./garmin-workout";
+import { ROUTINE_DESC_MARKER } from "hevy2garmin";
 import type { GarminClient } from "garmin-auth";
 
 /**

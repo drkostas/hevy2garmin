@@ -14,7 +14,7 @@
 import type { GarminClient } from "garmin-auth";
 import { getGarminClient } from "./garmin-upload";
 import { garminDelete, GarminDeleteError } from "./garmin-delete";
-import { routineToGarminWorkout, type HevyRoutine, type WorkoutBuildOptions } from "./garmin-workout";
+import { routineToGarminWorkout, type HevyRoutine, type WorkoutBuildOptions } from "hevy2garmin";
 import {
   deleteGarminWorkout,
   listGarminWorkouts,
