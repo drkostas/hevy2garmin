@@ -41,6 +41,8 @@ export const ROUTINE_DESC_MARKER = "— synced from Hevy by hevy2garmin";
 export interface RoutineSet {
   type?: string | null;
   reps?: number | null;
+  // A set planned as a range ("8 to 12 reps"). Hevy sends it with `reps` empty (#831).
+  rep_range?: { start?: number | null; end?: number | null } | null;
   duration_seconds?: number | null;
   weight_kg?: number | null;
 }
@@ -75,6 +77,21 @@ function weightFields(set: RoutineSet, weightUnit: string): Step {
   return { weightValue: kg, weightUnit: WEIGHT_UNIT_KG };
 }
 
+/**
+ * The rep target of a set planned as a range and no reps (#831): the top of the range, or the
+ * one end it has, with the range written out for the step's notes when its ends differ.
+ * Null when the set has reps of its own, or no usable range.
+ */
+function rangeTarget(set: RoutineSet): { reps: number; notes: string | null } | null {
+  if (set.reps != null) return null;
+  const pick = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+  const start = pick(set.rep_range?.start);
+  const end = pick(set.rep_range?.end);
+  const reps = end ?? start;
+  if (reps == null) return null;
+  return { reps, notes: start != null && end != null && start !== end ? `${start} to ${end} reps` : null };
+}
+
 function buildStep(
   order: number,
   set: RoutineSet,
@@ -89,9 +106,15 @@ function buildStep(
     stepOrder: order,
     stepType: isWarmup ? STEP_TYPE_WARMUP : STEP_TYPE_INTERVAL,
   };
+  const range = rangeTarget(set);
   if (set.reps != null) {
     step.endCondition = END_REPS;
     step.endConditionValue = Number(set.reps);
+  } else if (range) {
+    // Garmin shows a step's description as its notes on the watch, so the range is there too.
+    step.endCondition = END_REPS;
+    step.endConditionValue = range.reps;
+    if (range.notes) step.description = range.notes;
   } else if (set.duration_seconds != null) {
     step.endCondition = END_TIME;
     step.endConditionValue = Number(set.duration_seconds);
@@ -121,13 +144,14 @@ function isWarmupSet(set: RoutineSet): boolean {
 
 /**
  * Two sets are one repeatable step when Garmin would show them the same: the
- * same warmup/working type, the same end condition (reps, or else duration) and
- * the same weight. Mirrors what buildStep reads from a set.
+ * same warmup/working type, the same end condition (reps, else a rep range,
+ * else duration) and the same weight. Mirrors what buildStep reads from a set.
  */
 function setKey(set: RoutineSet): string {
   const reps = set.reps ?? null;
-  const duration = reps == null ? (set.duration_seconds ?? null) : null;
-  return JSON.stringify([isWarmupSet(set), reps, duration, set.weight_kg ?? null]);
+  const range = rangeTarget(set);
+  const duration = reps == null && range == null ? (set.duration_seconds ?? null) : null;
+  return JSON.stringify([isWarmupSet(set), reps, range, duration, set.weight_kg ?? null]);
 }
 
 /** The Garmin category and exercise-name strings for one Hevy exercise. */
