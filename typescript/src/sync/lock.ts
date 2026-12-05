@@ -113,11 +113,13 @@ export function appCacheLockBackend(sql: TaggedSql): LockBackend {
       const rowKey = LOCK_ROW_PREFIX + key;
       const token = newToken();
       const value = JSON.stringify({ token, takenAt: now });
+      // Passed as text and cast in SQL. postgres.js types a bare `::jsonb` parameter as
+      // jsonb and encodes the string a second time, which stores a JSON string, not an object.
       // With takeover off, no held lock is ever stale: the cut-off is before any mark.
       const cutoff = staleAfterMs > 0 ? now - staleAfterMs : -1;
       const rows = await sql`
         INSERT INTO app_cache (key, value, updated_at)
-        VALUES (${rowKey}, ${value}::jsonb, NOW())
+        VALUES (${rowKey}, ${value}::text::jsonb, NOW())
         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
         WHERE COALESCE((app_cache.value->>'takenAt')::bigint, 0) <= ${cutoff}
            OR app_cache.value->>'token' IS NULL

@@ -1,6 +1,6 @@
 {
   "name": "hevy2garmin",
-  "version": "0.22.2",
+  "version": "0.23.0",
   "description": "Sync Hevy workouts to Garmin Connect (TypeScript). FIT generation, exercise mapping, and upload. The TS twin of the Python hevy2garmin.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -94,6 +94,7 @@
     "@types/pg": "8.20.0",
     "garmin-auth": "^0.3.0",
     "pg": "8.22.0",
+    "postgres": "3.4.9",
     "typescript": "^5.6.0",
     "vitest": "^5.0.3"
   }
