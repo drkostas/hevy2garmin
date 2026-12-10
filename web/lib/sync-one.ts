@@ -67,7 +67,10 @@ function bindSync(sql: Sql, options: SyncOneOptions) {
   let client: Promise<GarminClient> | null = null;
   const garminClient = () => (client ??= clientFactory());
   let gateway: Promise<GarminGateway> | null = null;
-  const fetchWorkouts = options.fetchWorkouts ?? (() => fetchAllWorkouts());
+  // The start date is passed down so the Hevy fetch can stop paging at it
+  // instead of walking the whole history on every call. The test seam ignores it.
+  const fetchWorkouts: (stopBefore: Date | null) => Promise<HevyWorkout[]> =
+    options.fetchWorkouts ?? ((stopBefore) => fetchAllWorkouts(undefined, { stopBefore }));
 
   // The engine asks for a backup by workout id, and rebasing one needs the
   // workout's start and end. The fetch is the only place both are in hand, so
@@ -79,22 +82,24 @@ function bindSync(sql: Sql, options: SyncOneOptions) {
     // Built once, lazily: the dry-run/no-candidate paths never log in to Garmin.
     gateway: () => (gateway ??= garminClient().then(garminGateway).then(withGarminLocalDates)),
     fetchWorkouts: async () => {
-      const all = await fetchWorkouts();
       // Applied HERE, before the engine sees the list, so listCandidates and
       // syncOneWorkout both honour it without being told and without the engine
       // needing a release (#647).
       //
       // Not for a resync. The date chooses which workouts are sync candidates,
       // and a resync's workout is already synced, possibly before the date was
-      // set. Hiding it would leave the engine nothing to resync from.
+      // set. Hiding it would leave the engine nothing to resync from, so a
+      // resync also fetches the full history.
       const startDate =
         options.targetActivityId != null
           ? null
           : parseStartDate(await loadSyncStartDate(sql).catch(() => null));
+      const all = await fetchWorkouts(startDate);
       const workouts = withinSyncWindow(all, startDate);
-      // The HR backup is looked up by id against the FULL list on purpose: a
-      // workout outside the window is not a candidate, but one that was synced
-      // before the window was set still has heart rate worth finding.
+      // The HR backup is looked up by id against everything fetched, not just
+      // the window. With a start date the fetch stops near it, so older
+      // workouts are absent here; they are not candidates, and a resync (the
+      // path that reaches back past the date) fetches without the date.
       for (const w of all) {
         const id = String((w as { id?: unknown }).id ?? "");
         if (id) seen.set(id, w as HrWorkout);
