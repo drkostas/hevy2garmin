@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import subprocess
 import sys
 from pathlib import Path
@@ -11,14 +13,25 @@ import pytest
 
 
 def run_cli(*args: str) -> subprocess.CompletedProcess:
-    """Run hevy2garmin CLI and capture output."""
-    return subprocess.run(
-        [sys.executable, "-m", "hevy2garmin.cli", *args],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=10,
-    )
+    """Run the hevy2garmin CLI in this process and capture what it prints.
+
+    In-process rather than ``python -m hevy2garmin.cli``: a new interpreter per
+    call cost about half a second each, for the same argparse code path.
+    """
+    from hevy2garmin.cli import main
+
+    out, err = io.StringIO(), io.StringIO()
+    code = 0
+    with (
+        patch.object(sys, "argv", ["hevy2garmin", *args]),
+        contextlib.redirect_stdout(out),
+        contextlib.redirect_stderr(err),
+    ):
+        try:
+            main()
+        except SystemExit as exit_:
+            code = exit_.code if isinstance(exit_.code, int) else (0 if exit_.code is None else 1)
+    return subprocess.CompletedProcess(list(args), code, out.getvalue(), err.getvalue())
 
 
 class TestNoArgs:

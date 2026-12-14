@@ -243,9 +243,15 @@ class TestSyncTracking:
     def test_recent_ordering(self, tmp_path: Path) -> None:
         db = SQLiteDatabase(tmp_path / "test.db")
         db.mark_synced("w1", title="First")
-        import time
-
-        time.sleep(1.1)  # ensure different timestamp
+        # synced_at has one-second resolution, so date the first row back
+        # rather than waiting a second for the clock to move.
+        conn = db._get_conn()
+        conn.execute(
+            "UPDATE synced_workouts SET synced_at = datetime('now', '-1 minute') "
+            "WHERE hevy_id = 'w1'"
+        )
+        conn.commit()
+        conn.close()
         db.mark_synced("w2", title="Second")
         recent = db.get_recent_synced(limit=2)
         assert len(recent) == 2

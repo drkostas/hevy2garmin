@@ -2,9 +2,24 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def pauses(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Record every ``time.sleep`` and never wait for real.
+
+    Production paces Garmin and Hevy calls with real waits (hevy2garmin's own
+    and garmin-auth's rate limiter). A test only needs to know a wait was
+    asked for, so the whole suite runs without one. A test that checks the
+    waits asks for this fixture and reads the list.
+    """
+    waits: list[float] = []
+    monkeypatch.setattr(time, "sleep", waits.append)
+    return waits
 
 
 @pytest.fixture
