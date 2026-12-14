@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { VersionFooterView } from "./version-footer";
+
+const render = (version: Parameters<typeof VersionFooterView>[0]["version"]) =>
+  renderToStaticMarkup(<VersionFooterView version={version} />);
+
+describe("VersionFooterView", () => {
+  it("shows the deployed short commit and ref", () => {
+    const html = render({
+      commit: "abcdef1234567890",
+      short: "abcdef1",
+      ref: "main",
+    });
+
+    expect(html).toContain("Version: abcdef1 · main");
+  });
+
+  it("shows unknown when version information is unavailable", () => {
+    const html = render({
+      commit: null,
+      short: null,
+      ref: null,
+    });
+
+    expect(html).toContain("Version: unknown · unknown");
+  });
+
+  it("derives a short commit when only the full commit is available", () => {
+    const html = render({
+      commit: "1234567890abcdef",
+      ref: "feature/test",
+    });
+
+    expect(html).toContain("Version: 1234567 · feature/test");
+  });
+});
