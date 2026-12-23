@@ -298,6 +298,76 @@ export function demoWorkouts(): DemoWorkouts {
   };
 }
 
+interface RoutineSeed {
+  n: number;
+  title: string;
+  garmin_workout_id: string;
+  /** Days before the current day the routine was synced to Garmin. */
+  offsetDays: number;
+  /** Days after the current day the routine is on the Garmin calendar, when it has a date. */
+  scheduledInDays?: number;
+}
+
+/**
+ * synced_routines with their routine_schedules, newest first. seed-demo.sql has
+ * no routines, so these rows exist only here.
+ */
+const ROUTINES: RoutineSeed[] = [
+  { n: 1, title: "Push Day A", garmin_workout_id: "1188400001", offsetDays: 9, scheduledInDays: 1 },
+  { n: 2, title: "Pull Day B", garmin_workout_id: "1188400002", offsetDays: 9 },
+  { n: 3, title: "Leg Day", garmin_workout_id: "1188400003", offsetDays: 9, scheduledInDays: 3 },
+  { n: 4, title: "Upper Body Strength", garmin_workout_id: "1188400004", offsetDays: 23 },
+  { n: 5, title: "Deadlift Focus", garmin_workout_id: "1188400005", offsetDays: 23 },
+];
+
+/** The calendar date (YYYY-MM-DD) `days` after the current day. */
+function aheadDate(days: number): string {
+  return agoIso(-days).slice(0, 10);
+}
+
+export interface DemoRoutineRow {
+  hevy_routine_id: string;
+  title: string;
+  status: string;
+  garmin_workout_id: string | null;
+  scheduled_date: string | null;
+  synced_at: string | null;
+  schedules: Array<{ scheduleId: string; date: string }>;
+  schedule_count: number;
+}
+
+export interface DemoRoutines {
+  dbConfigured: boolean;
+  total: number;
+  scheduled: number;
+  rows: DemoRoutineRow[];
+}
+
+export function demoRoutines(): DemoRoutines {
+  const rows = ROUTINES.map((r) => {
+    const schedules =
+      r.scheduledInDays === undefined
+        ? []
+        : [{ scheduleId: `demo-schedule-${r.n}`, date: aheadDate(r.scheduledInDays) }];
+    return {
+      hevy_routine_id: `demo-routine-${r.n}`,
+      title: r.title,
+      status: "success",
+      garmin_workout_id: r.garmin_workout_id,
+      scheduled_date: schedules[0]?.date ?? null,
+      synced_at: agoIso(r.offsetDays),
+      schedules,
+      schedule_count: schedules.length,
+    };
+  });
+  return {
+    dbConfigured: true,
+    total: rows.length,
+    scheduled: rows.filter((r) => r.schedule_count > 0).length,
+    rows,
+  };
+}
+
 export interface DemoCustomMapping {
   hevy_name: string;
   category: number;

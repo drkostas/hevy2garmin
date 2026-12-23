@@ -1,10 +1,16 @@
 import { getDb } from "@/lib/db";
+import { demoMode } from "@/lib/demo";
+import { demoRoutines } from "@/lib/demo-data";
 import { HevyRoutinesList } from "@/components/hevy-routines-list";
 import { RoutineSchedules } from "@/components/routine-schedules";
 import { RoutineRemove } from "@/components/routine-remove";
 
-// Queries the live hevy2garmin Postgres per request — never at build time.
-export const dynamic = "force-dynamic";
+import { connection } from "next/server";
+
+// Self-hosted, this reads Postgres per request and renders dynamically. The public
+// demo has no database and serves fixed sample data, so it prerenders as a static
+// page. The connection() call in the component forces the dynamic render off the
+// demo; leaving it out in demo mode lets the page be prerendered at build.
 
 interface RoutineRow {
   hevy_routine_id: string;
@@ -28,6 +34,8 @@ const EMPTY: RoutinesData = { dbConfigured: false, total: 0, scheduled: 0, rows:
 const LIMIT = 100;
 
 async function loadRoutines(): Promise<RoutinesData> {
+  if (demoMode()) return demoRoutines();
+
   let sql: ReturnType<typeof getDb>;
   try {
     sql = getDb();
@@ -126,6 +134,7 @@ function StatCard({ label, value }: { label: string; value: number }) {
 }
 
 export default async function RoutinesPage() {
+  if (!demoMode()) await connection();
   const data = await loadRoutines();
 
   return (
