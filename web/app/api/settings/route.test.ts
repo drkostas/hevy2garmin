@@ -28,6 +28,7 @@ vi.mock("@/lib/db", () => {
 import { POST } from "./route";
 import { getDb } from "@/lib/db";
 import { loadWeightUnit } from "@/lib/weight-unit-settings";
+import { convertWeightEntry, weightToKg } from "@/lib/weight-units";
 
 function req(body: unknown): Request {
   return new Request("http://h/api/settings", {
@@ -54,6 +55,11 @@ describe("POST /api/settings — extended config surface", () => {
     await POST(req({ display_units: { weight: "kg" } }));
     expect(await loadWeightUnit(getDb())).toBe("kg");
     expect(persisted.get("user_profile")).toEqual({ weight_kg: 80 });
+  });
+  it.each(["180", "175.5", "181.25"])("reads back %s lb after saving it as kilograms", async (pounds) => {
+    await POST(req({ user_profile: { weight_kg: weightToKg(Number(pounds), "lb") }, display_units: { weight: "lb" } }));
+    const stored = persisted.get("user_profile")!.weight_kg;
+    expect(convertWeightEntry({ value: String(stored), unit: "kg" }, "lb")).toBe(pounds);
   });
   it.each(["lb", "kg"])("saves %s separately from canonical profile weights", async (unit) => {
     expect((await POST(req({ display_units: { weight: unit } }))).status).toBe(200);

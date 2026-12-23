@@ -48,3 +48,15 @@ describe("SettingsForm: Sync workout photos", () => {
     expect(checkbox(html, "Sync workout photos")).not.toMatch(/checked/);
   });
 });
+
+describe("SettingsForm: weight units", () => {
+  const note = "Scheduled syncs through GitHub Actions still write kilograms.";
+
+  it("says GitHub Actions syncs still write kilograms", () => {
+    expect(renderToStaticMarkup(<SettingsForm {...props(true)} />)).toContain(note);
+  });
+
+  it("leaves the note out when the server runs its own schedule", () => {
+    expect(renderToStaticMarkup(<SettingsForm {...props(true)} serverSchedule="every 2 hours" />)).not.toContain(note);
+  });
+});

@@ -13,6 +13,10 @@ describe("weight conversion", () => {
     expect(convertWeightEntry(entry, "lb")).toBe("176.37");
     expect(entry.value).toBe("80");
   });
+  it("accepts a comma as the decimal separator", () => {
+    expect(convertWeightEntry({ value: "82,5", unit: "kg" }, "lb")).toBe(convertWeightEntry({ value: "82.5", unit: "kg" }, "lb"));
+    expect(convertWeightEntry({ value: "1,000,5", unit: "kg" }, "lb")).toBe("");
+  });
   it("supports zero and blank input without NaN in the other field", () => {
     expect(convertWeightEntry({ value: "", unit: "lb" }, "kg")).toBe("");
     expect(convertWeightEntry({ value: "0", unit: "lb" }, "kg")).toBe("0");

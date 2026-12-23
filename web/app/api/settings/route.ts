@@ -82,7 +82,7 @@ function sanitise(key: string, raw: Obj): Obj {
   } else if (key === "user_profile") {
     if ("weight_kg" in raw) {
       const w = Number(raw.weight_kg);
-      if (Number.isFinite(w) && w > 0 && w < 500) out.weight_kg = Math.round(w * 10) / 10;
+      if (Number.isFinite(w) && w > 0 && w < 500) out.weight_kg = Math.round(w * 1000) / 1000;   // 3 dp, so a weight entered in pounds reads back unchanged
     }
     if ("birth_year" in raw) {
       const n = clampInt(raw.birth_year, 1900, 2025);

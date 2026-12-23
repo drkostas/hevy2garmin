@@ -8,6 +8,6 @@ export function weightInput(value: number): string { return Number(value.toFixed
 /** Keep the original entry when switching units, so repeated switches don't round the stored weight. */
 export function convertWeightEntry(entry: { value: string; unit: WeightUnit }, unit: WeightUnit): string {
   if (entry.unit === unit || !entry.value.trim()) return entry.value;
-  const n = Number(entry.value);
+  const n = Number(entry.value.replace(",", ".")); // a comma is a decimal separator too
   return Number.isFinite(n) ? weightInput(weightFromKg(weightToKg(n, entry.unit), unit)) : "";
 }

@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { withBasePath } from "@/lib/base-path";
 import { convertWeightEntry, weightFromKg, weightToKg, type WeightUnit } from "@/lib/weight-units";
-import { WeightConverter } from "./weight-converter";
 
 interface Props {
   /** A GitHub token is saved (platform_credentials 'github'); the value itself is never sent to the browser. */
@@ -202,7 +201,7 @@ export function SettingsForm(p: Props) {
           <option value="lb">Pounds (lbs)</option>
         </select>
         <p className="mt-2 text-xs text-text-muted">Used for your body weight and Garmin workout notes. Save to apply to future syncs and resyncs.</p>
-        <WeightConverter />
+        {!p.serverSchedule && <p className="mt-1 text-xs text-text-muted">Scheduled syncs through GitHub Actions still write kilograms.</p>}
       </div>
       {!p.serverSchedule && <div className={cardCls}>
         <label className={labelCls} htmlFor="github_pat">GitHub token (auto-sync on your fork)</label>

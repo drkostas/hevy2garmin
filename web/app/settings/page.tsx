@@ -5,6 +5,7 @@ import { DatabaseDownPage } from "@/components/database-down";
 import { ifNoTable } from "@/lib/missing-table";
 import { SettingsForm } from "@/components/settings-form";
 import { DangerZone } from "@/components/danger-zone";
+import { WeightConverter } from "@/components/weight-converter";
 import { SessionsCard } from "@/components/sessions-card";
 import { ScanDuplicates } from "@/components/scan-duplicates";
 import { serverSyncSchedule } from "@/lib/server-schedule";
@@ -243,6 +244,8 @@ export default async function SettingsPage() {
           restBetweenSetsSeconds={numOrNull(timing.rest_between_sets_seconds)}
           restBetweenExercisesSeconds={numOrNull(timing.rest_between_exercises_seconds)}
         />
+        {/* Outside the form, so Enter in the converter doesn't save the settings. */}
+        <WeightConverter />
       </section>
 
       {/* All stored config (read-only reference) */}
