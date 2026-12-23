@@ -363,8 +363,9 @@ export default async function DashboardPage() {
         )}
       </section>
 
-      {/* Sync log. Below 640 px its cells are narrower, and the time breaks only between the day and
-          the hour, so the five columns fit a phone (#883). */}
+      {/* Sync log. Below 640 px its cells and its headings are narrower, and the time breaks only
+          between the day and the hour, so the five columns fit a phone 360 px wide (#883). On a
+          screen narrower than that the table scrolls sideways inside its box. */}
       <section>
         <h2 className="mb-3 text-lg font-semibold text-text">Sync log</h2>
         {data.syncLog.length === 0 ? (
@@ -375,25 +376,25 @@ export default async function DashboardPage() {
           <div className="overflow-x-auto rounded-xl border border-border bg-surface-elevated">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-text-muted">
-                  <th className="px-2 py-2 font-medium sm:px-4">When</th>
-                  <th className="px-2 py-2 font-medium sm:px-4">Trigger</th>
-                  <th className="px-2 py-2 text-right font-medium sm:px-4">Synced</th>
-                  <th className="px-2 py-2 text-right font-medium sm:px-4">Skipped</th>
-                  <th className="px-2 py-2 text-right font-medium sm:px-4">Failed</th>
+                <tr className="border-b border-border text-left text-[11px] uppercase tracking-wide text-text-muted sm:text-xs">
+                  <th className="px-1.5 py-2 font-medium sm:px-4">When</th>
+                  <th className="px-1.5 py-2 font-medium sm:px-4">Trigger</th>
+                  <th className="px-1.5 py-2 text-right font-medium sm:px-4">Synced</th>
+                  <th className="px-1.5 py-2 text-right font-medium sm:px-4">Skipped</th>
+                  <th className="px-1.5 py-2 text-right font-medium sm:px-4">Failed</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {data.syncLog.map((entry) => (
                   <tr key={entry.id}>
-                    <td className="px-2 py-2 text-text-secondary sm:px-4">
+                    <td className="px-1.5 py-2 text-text-secondary sm:px-4">
                       <WhenText value={entry.time} timeZone={data.timeZone} />
                     </td>
-                    <td className="px-2 py-2 text-text-secondary sm:px-4">{entry.trigger}</td>
-                    <td className="px-2 py-2 text-right text-success sm:px-4">{entry.synced}</td>
-                    <td className="px-2 py-2 text-right text-text-muted sm:px-4">{entry.skipped}</td>
+                    <td className="px-1.5 py-2 text-text-secondary sm:px-4">{entry.trigger}</td>
+                    <td className="px-1.5 py-2 text-right text-success sm:px-4">{entry.synced}</td>
+                    <td className="px-1.5 py-2 text-right text-text-muted sm:px-4">{entry.skipped}</td>
                     <td
-                      className={`px-2 py-2 text-right sm:px-4 ${
+                      className={`px-1.5 py-2 text-right sm:px-4 ${
                         entry.failed > 0 ? "text-danger" : "text-text-muted"
                       }`}
                     >
