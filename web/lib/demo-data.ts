@@ -15,9 +15,24 @@
  * only when `demoMode()` is true, before it would open the database.
  */
 
-/** A real ISO timestamp `days` (and optional `hours`) before this moment. */
-export function agoIso(days: number, hours = 0): string {
-  return new Date(Date.now() - days * 86_400_000 - hours * 3_600_000).toISOString();
+/** A real ISO timestamp `days` (and optional `hours`) before `now`, which is this moment unless given. */
+export function agoIso(days: number, hours = 0, now = Date.now()): string {
+  return new Date(now - days * 86_400_000 - hours * 3_600_000).toISOString();
+}
+
+/**
+ * One reading of the clock for one builder, the way NOW() is one moment for a whole SQL
+ * statement. Rows with the same offset then get the same time, and a list keeps its order
+ * however long the builder takes (#877).
+ */
+function clock() {
+  const now = Date.now();
+  return {
+    /** A real ISO timestamp `days` (and optional `hours`) before the reading. */
+    ago: (days: number, hours = 0): string => agoIso(days, hours, now),
+    /** The calendar date (YYYY-MM-DD) `days` after the day of the reading. */
+    ahead: (days: number): string => agoIso(-days, 0, now).slice(0, 10),
+  };
 }
 
 const DEMO_HEVY_ID_PREFIX = "demo_a1b2c3d4-1111-4000-8000-0000000000";
@@ -168,6 +183,7 @@ export interface DemoDashboard {
 }
 
 export function demoDashboard(): DemoDashboard {
+  const at = clock();
   const rows = workoutsNewestFirst();
   return {
     dbConfigured: true,
@@ -183,7 +199,7 @@ export function demoDashboard(): DemoDashboard {
     recent: rows.slice(0, 10).map((w) => ({
       hevy_id: hevyId(w.n),
       title: w.title,
-      synced_at: agoIso(w.offsetDays),
+      synced_at: at.ago(w.offsetDays),
       calories: w.calories,
       avg_hr: w.avg_hr,
       garmin_activity_id: w.garmin_activity_id,
@@ -194,7 +210,7 @@ export function demoDashboard(): DemoDashboard {
       .slice(0, 10)
       .map((e) => ({
         id: e.id,
-        time: agoIso(e.offsetDays),
+        time: at.ago(e.offsetDays),
         synced: e.synced,
         skipped: e.skipped,
         failed: e.failed,
@@ -214,6 +230,7 @@ export interface DemoStatus {
 }
 
 export function demoStatus(): DemoStatus {
+  const at = clock();
   const rows = workoutsNewestFirst();
   return {
     hevyConnected: true,
@@ -223,7 +240,7 @@ export function demoStatus(): DemoStatus {
     recent: rows.slice(0, 8).map((w) => ({
       hevy_id: hevyId(w.n),
       title: w.title,
-      synced_at: agoIso(w.offsetDays),
+      synced_at: at.ago(w.offsetDays),
       calories: w.calories,
       status: w.status,
     })),
@@ -248,6 +265,7 @@ export interface DemoHistory {
 }
 
 export function demoHistory(): DemoHistory {
+  const at = clock();
   const rows = workoutsNewestFirst();
   return {
     dbConfigured: true,
@@ -255,7 +273,7 @@ export function demoHistory(): DemoHistory {
     rows: rows.map((w) => ({
       hevy_id: hevyId(w.n),
       title: w.title,
-      synced_at: agoIso(w.offsetDays),
+      synced_at: at.ago(w.offsetDays),
       resynced_at: null,
       calories: w.calories,
       avg_hr: w.avg_hr,
@@ -282,13 +300,14 @@ export interface DemoWorkouts {
 }
 
 export function demoWorkouts(): DemoWorkouts {
+  const at = clock();
   const rows = workoutsNewestFirst();
   return {
     dbConfigured: true,
     items: rows.map((w) => ({
       hevy_id: hevyId(w.n),
       title: w.title,
-      when: agoIso(w.offsetDays),
+      when: at.ago(w.offsetDays),
       state: w.status,
       detail: null,
       garmin_activity_id: w.garmin_activity_id,
@@ -320,11 +339,6 @@ const ROUTINES: RoutineSeed[] = [
   { n: 5, title: "Deadlift Focus", garmin_workout_id: "1188400005", offsetDays: 23 },
 ];
 
-/** The calendar date (YYYY-MM-DD) `days` after the current day. */
-function aheadDate(days: number): string {
-  return agoIso(-days).slice(0, 10);
-}
-
 export interface DemoRoutineRow {
   hevy_routine_id: string;
   title: string;
@@ -344,18 +358,19 @@ export interface DemoRoutines {
 }
 
 export function demoRoutines(): DemoRoutines {
+  const at = clock();
   const rows = ROUTINES.map((r) => {
     const schedules =
       r.scheduledInDays === undefined
         ? []
-        : [{ scheduleId: `demo-schedule-${r.n}`, date: aheadDate(r.scheduledInDays) }];
+        : [{ scheduleId: `demo-schedule-${r.n}`, date: at.ahead(r.scheduledInDays) }];
     return {
       hevy_routine_id: `demo-routine-${r.n}`,
       title: r.title,
       status: "success",
       garmin_workout_id: r.garmin_workout_id,
       scheduled_date: schedules[0]?.date ?? null,
-      synced_at: agoIso(r.offsetDays),
+      synced_at: at.ago(r.offsetDays),
       schedules,
       schedule_count: schedules.length,
     };
@@ -400,13 +415,14 @@ export interface DemoSettings {
 }
 
 export function demoSettings(): DemoSettings {
+  const at = clock();
   const platforms: DemoPlatformRow[] = [
-    { platform: "garmin", auth_type: "password", status: "active", connected_at: agoIso(CONNECTED_OFFSET_DAYS), expires_at: null },
-    { platform: "hevy", auth_type: "api_key", status: "active", connected_at: agoIso(CONNECTED_OFFSET_DAYS), expires_at: null },
+    { platform: "garmin", auth_type: "password", status: "active", connected_at: at.ago(CONNECTED_OFFSET_DAYS), expires_at: null },
+    { platform: "hevy", auth_type: "api_key", status: "active", connected_at: at.ago(CONNECTED_OFFSET_DAYS), expires_at: null },
   ];
   const config: DemoConfigEntry[] = Object.keys(CONFIG)
     .sort((a, b) => a.localeCompare(b))
-    .map((key) => ({ key, value: CONFIG[key], updated_at: agoIso(CONNECTED_OFFSET_DAYS) }));
+    .map((key) => ({ key, value: CONFIG[key], updated_at: at.ago(CONNECTED_OFFSET_DAYS) }));
   return { dbConfigured: true, platforms, config, syncedCount: totalSuccess() };
 }
 
@@ -423,10 +439,11 @@ export interface DemoSetup {
 }
 
 export function demoSetup(): DemoSetup {
+  const at = clock();
   return {
     dbConfigured: true,
-    hevy: { connected: true, connectedAt: agoIso(CONNECTED_OFFSET_DAYS) },
-    garmin: { connected: true, connectedAt: agoIso(CONNECTED_OFFSET_DAYS) },
+    hevy: { connected: true, connectedAt: at.ago(CONNECTED_OFFSET_DAYS) },
+    garmin: { connected: true, connectedAt: at.ago(CONNECTED_OFFSET_DAYS) },
     timezone: null,
   };
 }
