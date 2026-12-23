@@ -5,6 +5,7 @@ import {
   demoStatus,
   demoHistory,
   demoWorkouts,
+  demoRoutines,
   demoMappings,
   demoSettings,
   demoSetup,
@@ -58,6 +59,20 @@ describe("demo data reads as current whenever it is read", () => {
     const w = demoWorkouts();
     expect(w.items).toHaveLength(25);
     expect(w.items.every((i) => i.kind === "terminal")).toBe(true);
+  });
+
+  it("routines are five synced rows, two with a date that is still ahead", () => {
+    const r = demoRoutines();
+    expect(r.dbConfigured).toBe(true);
+    expect(r.total).toBe(5);
+    expect(r.rows).toHaveLength(5);
+    expect(r.scheduled).toBe(2);
+    const dates = r.rows.flatMap((row) => row.schedules.map((s) => s.date));
+    expect(dates).toHaveLength(2);
+    const today = new Date().toISOString().slice(0, 10);
+    expect(dates.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d > today)).toBe(true);
+    const times = r.rows.map((row) => new Date(row.synced_at!).getTime());
+    expect(times).toEqual([...times].sort((a, b) => b - a));
   });
 
   it("mappings are the five custom rows, sorted by name", () => {

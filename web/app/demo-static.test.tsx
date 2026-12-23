@@ -31,6 +31,7 @@ vi.mock("next/navigation", () => ({
 import DashboardPage from "./dashboard/page";
 import HistoryPage from "./history/page";
 import WorkoutsPage from "./workouts/page";
+import RoutinesPage from "./routines/page";
 import MappingsPage from "./mappings/page";
 import SettingsPage from "./settings/page";
 import SetupPage from "./setup/page";
@@ -65,6 +66,13 @@ describe("demo mode renders every data page with no database", () => {
     const html = renderToStaticMarkup(await WorkoutsPage());
     expect(html).toContain("Push Day A");
     expect(html).not.toContain("No database is configured");
+  });
+
+  it("routines lists the synced routines, not the no-database state", async () => {
+    const html = renderToStaticMarkup(await RoutinesPage());
+    expect(html).toContain("Deadlift Focus");
+    expect(html).not.toContain("No database is configured");
+    expect(html).not.toContain("No routines synced yet");
   });
 
   it("mappings shows the custom mappings", async () => {
