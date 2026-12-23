@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   agoIso,
   demoDashboard,
@@ -93,5 +93,32 @@ describe("demo data reads as current whenever it is read", () => {
     const s = demoSetup();
     expect(s.hevy.connected).toBe(true);
     expect(s.garmin.connected).toBe(true);
+  });
+});
+
+describe("one call reads the clock once (#877)", () => {
+  // A clock that moves one millisecond forward on every read, which a real one does between
+  // two rows now and then. NOW() in the seed SQL is one moment for the whole statement.
+  const tickingClock = () => {
+    let t = 1_800_000_000_000;
+    return vi.spyOn(Date, "now").mockImplementation(() => t++);
+  };
+  const builders = { demoDashboard, demoStatus, demoHistory, demoWorkouts, demoRoutines, demoSettings, demoSetup };
+
+  afterEach(() => vi.restoreAllMocks());
+
+  for (const [name, build] of Object.entries(builders)) {
+    it(`${name} makes every date from one reading`, () => {
+      const now = tickingClock();
+      build();
+      expect(now).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  it("routines stay newest first, and two synced the same number of days ago share a time", () => {
+    tickingClock();
+    const times = demoRoutines().rows.map((row) => new Date(row.synced_at!).getTime());
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    expect(times[3]).toBe(times[4]);
   });
 });
