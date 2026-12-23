@@ -16,7 +16,7 @@
  */
 import { HevyClient } from "hevy2garmin";
 import { resolveHevyKey } from "./hevy-sync";
-import type { HevyRoutine } from "./garmin-workout";
+import type { HevyRoutine } from "hevy2garmin";
 
 export interface FetchRoutinesOptions {
   fetchImpl?: typeof fetch;

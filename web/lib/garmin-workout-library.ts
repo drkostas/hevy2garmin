@@ -12,7 +12,7 @@
  */
 import { createHash } from "node:crypto";
 import type { GarminClient } from "garmin-auth";
-import { ROUTINE_DESC_MARKER } from "./garmin-workout";
+import { ROUTINE_DESC_MARKER } from "hevy2garmin";
 import { garminDelete } from "./garmin-delete";
 
 export interface GarminLibraryWorkout {

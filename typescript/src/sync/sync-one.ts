@@ -39,15 +39,8 @@ import { toUtcDate } from "../match";
 import { filterUnsynced } from "./dedup";
 import { generateDescription } from "./description";
 import { checkGracePeriod, DEFAULT_GRACE_MINUTES } from "./grace";
-import {
-  garminMeasured,
-  isWatchRecorded,
-  mergeIntoWatchActivity,
-  pushSetsIntoActivity,
-  type GarminMeasured,
-  type MergeOptions,
-} from "./merge";
-import type { CandidateActivity } from "../merge-match";
+import { nameActivity, resendIntoActivity, type NamedActivity } from "./resend";
+import { mergeIntoWatchActivity, type GarminMeasured, type MergeOptions } from "./merge";
 import type { GarminGateway, SyncDeps } from "./gateway";
 import type {
   CandidateWorkout,
@@ -288,6 +281,23 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
   // and can finish the sync without a FIT ever being encoded.
   const gateway = await deps.gateway();
 
+  // Activities the ledger already gives to OTHER workouts (#820, the TypeScript
+  // side of #796). The merge match, the start-time lookup and the upload's
+  // resolve all skip them, so a workout that starts close to the previous one
+  // cannot take that one's activity. This workout's own earlier activity stays
+  // findable, and a failed read leaves the engine as it was without it.
+  const claimedIds: string[] = store.knownGarminActivityIds
+    ? Array.from(await store.knownGarminActivityIds(wid).catch(() => new Set<string>()))
+    : [];
+  const excludeWith = (extra: number | null): Array<number | string> | null => {
+    const ids: Array<number | string> = [...claimedIds];
+    if (extra != null) ids.push(extra);
+    return ids.length ? ids : null;
+  };
+  const mergeOpts: MergeOptions = claimedIds.length
+    ? { ...mergeOptions, excludeActivityIds: claimedIds }
+    : mergeOptions;
+
   /**
    * Finish a sync that landed in an activity already on Garmin: name it, write
    * the description, and record it. A merge into the user's own watch activity
@@ -302,49 +312,50 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
    */
   async function finishInPlace(
     activityId: number,
-    {
-      setsPushed,
-      fallbackReason = null,
-      syncMethod = "merge",
-      decision = "existing_garmin_activity",
-      hrSamples = null,
-      resync = false,
-      measured = null,
-    }: {
+    opts: {
       setsPushed: number;
       fallbackReason?: string | null;
       syncMethod?: "merge" | "upload";
       decision?: DedupDecision;
       /** HR to compute the calories and average from, as a normal sync's FIT would. */
       hrSamples?: HrPoint[] | null;
-      /** Tells the store this rewrites an existing row, so it keeps the sync time. */
-      resync?: boolean;
       /** Garmin's values on the activity, for a watch recording; null for our own upload. */
       measured?: GarminMeasured | null;
     },
   ): Promise<SyncOneResult> {
-    const estimate = fitStatsOf(generateFit(picked as unknown as FitWorkout, hrSamples, { profile }));
-    let calories: number | null = estimate.calories;
-    let avgHr = estimate.avgHr;
-    let maxHr: number | null = null;
-    if (measured) {
-      const hasHr = Boolean(hrSamples && hrSamples.length);
-      calories = measured.calories ?? (hasHr ? estimate.calories : null);
-      avgHr = measured.avgHr ?? estimate.avgHr;
-      maxHr = measured.maxHr;
-    }
-    // `FitStats.calories` is never null, so with no number to write it keeps
-    // the estimate the FIT encoder made.
-    const stats: FitStats = { ...estimate, calories: calories ?? estimate.calories, avgHr };
-    await gateway.rename(activityId, title);
-    if (descriptionEnabled) {
-      await gateway.describe(activityId, generateDescription(picked, calories, avgHr, maxHr));
-    }
+    const named = await nameActivity(gateway, picked, activityId, {
+      hrSamples: opts.hrSamples ?? null,
+      measured: opts.measured ?? null,
+      profile,
+      description: descriptionEnabled,
+    });
+    return recordInPlace(activityId, named, opts);
+  }
+
+  /** Record a sync that landed in an activity already on Garmin, once it is named. */
+  async function recordInPlace(
+    activityId: number,
+    named: NamedActivity,
+    {
+      setsPushed,
+      fallbackReason = null,
+      syncMethod = "merge",
+      decision = "existing_garmin_activity",
+      resync = false,
+    }: {
+      setsPushed: number;
+      fallbackReason?: string | null;
+      syncMethod?: "merge" | "upload";
+      decision?: DedupDecision;
+      /** Tells the store this rewrites an existing row, so it keeps the sync time. */
+      resync?: boolean;
+    },
+  ): Promise<SyncOneResult> {
     await store.markSynced(wid, {
       garminActivityId: String(activityId),
       title,
-      calories,
-      avgHr,
+      calories: named.calories,
+      avgHr: named.avgHr,
       hevyUpdatedAt: (picked.updated_at as string | null) ?? null,
       syncMethod,
       ...(resync ? { resync: true } : {}),
@@ -355,7 +366,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
       wouldUpload: false,
       dedupDecision: decision,
       workout: workoutView(picked),
-      fitStats: stats,
+      fitStats: named.stats,
       existingGarminActivityId: activityId,
       garminActivityId: activityId,
       remaining,
@@ -371,105 +382,62 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
   //     the upload. There is nothing to match and nothing to upload, and the
   //     HR the activity has is the HR it keeps.
   if (resyncActivityId != null) {
-    const failed = (error: string): SyncOneResult => ({
-      ...emptyResult(dryRun, "stored_activity", remaining),
-      status: "error",
-      workout: workoutView(picked),
-      existingGarminActivityId: resyncActivityId,
-      error,
-    });
-    if (!gateway.activity) return failed("this Garmin gateway cannot read an activity by id");
-
-    // Whether the activity still exists, and on which day. READS, so a dry run
-    // makes them too and can report a missing or unidentifiable activity.
-    const stored = await gateway.activity(resyncActivityId);
-    if (!stored) {
-      return {
-        ...emptyResult(dryRun, "stored_activity", remaining),
-        status: "target_missing",
-        workout: workoutView(picked),
-        existingGarminActivityId: resyncActivityId,
-      };
+    const outcome = await resendIntoActivity(
+      gateway,
+      picked,
+      resyncActivityId,
+      {
+        mergeOptions,
+        // `describe` keeps a watch recording's own sets. Our own upload has none
+        // of the watch's to keep, so it is rewritten whatever the strategy.
+        keepWatchSets: Boolean(merge.enabled && mergeOptions.strategy === "describe"),
+        description: descriptionEnabled,
+        profile,
+        dryRun,
+        // Respects `hr_fusion` as the normal path does, and is asked for only
+        // once the sets are in.
+        hrSamples: hrFusion ? () => hrForResync(picked, deps, gateway, resyncActivityId) : null,
+      },
+      { store },
+    );
+    switch (outcome.status) {
+      case "missing":
+        return {
+          ...emptyResult(dryRun, "stored_activity", remaining),
+          status: "target_missing",
+          workout: workoutView(picked),
+          existingGarminActivityId: resyncActivityId,
+        };
+      case "error":
+        return {
+          ...emptyResult(dryRun, "stored_activity", remaining),
+          status: "error",
+          workout: workoutView(picked),
+          existingGarminActivityId: resyncActivityId,
+          error: outcome.error,
+        };
+      case "dry_run":
+        return {
+          status: "dry_run",
+          dryRun: true,
+          wouldUpload: false,
+          dedupDecision: "stored_activity",
+          workout: workoutView(picked),
+          fitStats: outcome.fitStats,
+          existingGarminActivityId: resyncActivityId,
+          garminActivityId: resyncActivityId,
+          remaining,
+          syncMethod: outcome.syncMethod,
+          error: null,
+        };
+      case "resent":
+        return recordInPlace(resyncActivityId, outcome.named, {
+          setsPushed: outcome.setsPushed,
+          syncMethod: outcome.syncMethod,
+          decision: "stored_activity",
+          resync: true,
+        });
     }
-
-    // What it is, from its own entry in Garmin's activity list: whether a
-    // watch recorded it, and the start and duration the sets are laid out on.
-    // That listing is the shape a merge has always read, so nothing here rests
-    // on the single-activity response's field names beyond its start. The
-    // entry is picked by id alone. One that is not listed is an error, never a
-    // reason to take whatever else sits at that time.
-    const day = toUtcDate(stored.startTimeGMT || stored.startTimeLocal || "") ?? toUtcDate(startTime);
-    if (!day) return failed(`could not tell which day Garmin activity ${resyncActivityId} is on`);
-    let listing: CandidateActivity[];
-    try {
-      listing = await gateway.activitiesByDate(isoDay(day, -1), isoDay(day, 1));
-    } catch (e) {
-      return failed(`could not list Garmin activities: ${(e as Error).message}`);
-    }
-    const activity = (listing ?? []).find((a) => String(a.activityId) === String(resyncActivityId));
-    if (!activity) {
-      return failed(
-        `Garmin activity ${resyncActivityId} exists but is not in Garmin's activity list around ${isoDay(day, 0)}, so it could not be identified`,
-      );
-    }
-    const isWatch = isWatchRecorded(activity);
-    const syncMethod = isWatch ? "merge" : "upload";
-
-    if (dryRun) {
-      return {
-        status: "dry_run",
-        dryRun: true,
-        wouldUpload: false,
-        dedupDecision: "stored_activity",
-        workout: workoutView(picked),
-        fitStats: fitStatsOf(generateFit(picked as unknown as FitWorkout, null, { profile })),
-        existingGarminActivityId: resyncActivityId,
-        garminActivityId: resyncActivityId,
-        remaining,
-        syncMethod,
-        error: null,
-      };
-    }
-
-    // `describe` keeps a watch recording's own sets. Our own upload has none
-    // of the watch's to keep, only the sets of the version it was made from,
-    // so those are replaced whatever the strategy.
-    let setsPushed = 0;
-    if (!(merge.enabled && mergeOptions.strategy === "describe" && isWatch)) {
-      // Pushed as a `merge`, which here means only "keep this activity". The
-      // read-back then follows the activity rather than the setting: a watch
-      // recording is not read back, as in a normal merge, and our own upload
-      // is, so a silent name drop on it is caught and undone.
-      const outcome = await pushSetsIntoActivity(
-        gateway,
-        picked,
-        activity,
-        { ...mergeOptions, strategy: "merge" },
-        { store },
-      );
-      if (!outcome.merged) {
-        // A normal sync answers a name drop with a fresh upload. A resync
-        // never uploads, so it stops here with the previous sets restored.
-        return failed(
-          outcome.forceFreshUpload
-            ? "Garmin dropped the exercise names, so the activity's previous sets were put back"
-            : outcome.reason ?? "the sets could not be pushed",
-        );
-      }
-      setsPushed = outcome.setsPushed ?? 0;
-    }
-
-    // Live only, and only once the sets are in, because nothing after a failed
-    // push uses it. Respects `hr_fusion` as the normal path does.
-    const hrSamples = hrFusion ? await hrForResync(picked, deps, gateway, resyncActivityId) : null;
-    return finishInPlace(resyncActivityId, {
-      setsPushed,
-      syncMethod,
-      decision: "stored_activity",
-      hrSamples,
-      resync: true,
-      measured: garminMeasured(activity),
-    });
   }
 
   // 2) MERGE. Live path only — merging writes to an activity the user already
@@ -479,7 +447,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
   let forceFreshUpload = false;
 
   if (!dryRun && merge.enabled) {
-    const outcome = await mergeIntoWatchActivity(gateway, workout, mergeOptions, { store });
+    const outcome = await mergeIntoWatchActivity(gateway, workout, mergeOpts, { store });
     if (outcome.merged && outcome.activityId != null) {
       return finishInPlace(outcome.activityId, {
         setsPushed: outcome.setsPushed ?? 0,
@@ -554,7 +522,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
       const inPlace = await mergeIntoWatchActivity(
         gateway,
         workout,
-        { ...mergeOptions, strategy: "merge" },
+        { ...mergeOpts, strategy: "merge" },
         { store },
       );
       if (inPlace.merged && inPlace.activityId != null) {
@@ -584,7 +552,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
   //    meant to take its place.
   const existingId = forceFreshUpload
     ? null
-    : await gateway.findExistingActivity(startTime, watchActivityId != null ? [watchActivityId] : null);
+    : await gateway.findExistingActivity(startTime, excludeWith(watchActivityId));
 
   if (existingId) {
     // Garmin already has this workout. NEVER upload — match it.
@@ -708,11 +676,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
     // workout's start time, so the lookup would otherwise hand back the id we
     // are about to delete and the rename, describe and delete would all land on
     // a dead activity (#596).
-    const uploadResult = await gateway.upload(
-      fitResult.fit,
-      startTime,
-      watchActivityId != null ? [watchActivityId] : null,
-    );
+    const uploadResult = await gateway.upload(fitResult.fit, startTime, excludeWith(watchActivityId));
 
     // Record which import this was, so a reconcile can ask Garmin about this
     // exact upload instead of guessing from start times.

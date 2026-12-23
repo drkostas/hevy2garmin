@@ -32,6 +32,16 @@ export interface SyncStore {
   /** Record a workout as terminally synced (status='success'). Local ledger only. */
   markSynced(hevyId: string, opts: MarkSyncedOpts): Promise<void>;
   /**
+   * Garmin activity ids the ledger maps to a workout OTHER than `exceptHevyId`,
+   * finished and in flight alike (#820, the TypeScript side of #796).
+   *
+   * The engine never matches, merges into or resolves an upload to these, so a
+   * second workout that starts close to the first cannot take the first one's
+   * activity. Optional so an existing consumer keeps compiling, and without it
+   * the engine behaves as before. A failed read counts as an empty set.
+   */
+  knownGarminActivityIds?(exceptHevyId: string): Promise<Set<string>>;
+  /**
    * Append one row to the run log the dashboard's Sync log panel reads.
    *
    * Optional so an existing consumer keeps compiling, but a consumer that

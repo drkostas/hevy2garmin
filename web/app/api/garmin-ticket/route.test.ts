@@ -15,6 +15,13 @@ vi.mock("@/lib/garmin-upload", () => ({
   resetGarminClient: () => resetGarminClient(),
 }));
 
+// app_cache in memory, so the engine's sign-in cooldown is read and written for real (#843).
+const cache = vi.hoisted(() => ({ rows: new Map<string, unknown>(), writes: 0 }));
+vi.mock("@/lib/db", async () => {
+  const { fakeAppCacheSql } = await import("@/lib/app-cache.fake");
+  return { getDb: () => fakeAppCacheSql(cache) };
+});
+
 import { POST } from "./route";
 
 function req(body: unknown): Request {
@@ -27,6 +34,8 @@ function req(body: unknown): Request {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  cache.rows.clear();
+  cache.writes = 0;
   process.env.DATABASE_URL = "postgres://ci:ci@localhost:5432/ci";
 });
 
@@ -38,6 +47,9 @@ describe("POST /api/garmin-ticket", () => {
     expect(json.ok).toBe(true);
     expect(save).toHaveBeenCalledWith({ di_token: "a", di_refresh_token: "b", di_client_id: "c" });
     expect(resetGarminClient).toHaveBeenCalled();
+    // A session stored from Garmin's own sign-in page ends a cooldown too, or a later password
+    // sign-in would still be refused for hours (#843).
+    expect(cache.rows.get("garmin_ratelimit")).toEqual({ until: null, hits: 0, seconds: 0 });
   });
 
   it("400 when a token field is missing", async () => {

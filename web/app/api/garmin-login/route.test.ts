@@ -26,7 +26,16 @@ vi.mock("@/lib/garmin-upload", () => ({
   resetGarminClient: () => resetGarminClient(),
 }));
 
+// app_cache in memory, so the engine's sign-in cooldown is read and written for real (#843).
+const cache = vi.hoisted(() => ({ rows: new Map<string, unknown>(), writes: 0 }));
+vi.mock("@/lib/db", async () => {
+  const { fakeAppCacheSql } = await import("@/lib/app-cache.fake");
+  return { getDb: () => fakeAppCacheSql(cache) };
+});
+
 import { POST } from "./route";
+
+const runningCooldown = () => ({ until: new Date(Date.now() + 3600_000).toISOString(), hits: 1, seconds: 7200 });
 
 function req(body: unknown): Request {
   return new Request("http://h/api/garmin-login", {
@@ -38,6 +47,8 @@ function req(body: unknown): Request {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  cache.rows.clear();
+  cache.writes = 0;
   process.env.DATABASE_URL = "postgres://ci:ci@localhost:5432/ci";
 });
 
@@ -63,12 +74,20 @@ describe("POST /api/garmin-login", () => {
     expect(resetGarminClient).toHaveBeenCalled();
   });
 
-  it("success but DATABASE_URL unset → 503, no store call", async () => {
+  it("DATABASE_URL unset → 503 before Garmin is asked, since the session could not be stored", async () => {
     delete process.env.DATABASE_URL;
     workerLogin.mockResolvedValue({ status: "success", di_token: "a", di_refresh_token: "b", di_client_id: "c" });
     const res = await POST(req({ email: "me@x.com", password: "pw" }));
     expect(res.status).toBe(503);
+    expect(workerLogin).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("success clears a cooldown left from an earlier rate limit", async () => {
+    cache.rows.set("garmin_ratelimit", { until: new Date(Date.now() - 60_000).toISOString(), hits: 3, seconds: 28800 });
+    workerLogin.mockResolvedValue({ status: "success", di_token: "a", di_refresh_token: "b", di_client_id: "c" });
+    expect((await POST(req({ email: "me@x.com", password: "pw" }))).status).toBe(200);
+    expect(cache.rows.get("garmin_ratelimit")).toEqual({ until: null, hits: 0, seconds: 0 });
   });
 
   it("needs_mfa → passes session_id through, no persistence", async () => {
@@ -88,12 +107,26 @@ describe("POST /api/garmin-login", () => {
     expect((await res.json()).status).toBe("invalid_credentials");
   });
 
-  it("rate_limited → 429 with a human retry hint", async () => {
+  it("rate_limited → 429, with the cooldown recorded by this request rather than by the browser (#843)", async () => {
     workerLogin.mockResolvedValue({ status: "rate_limited", retry_after_seconds: 120 });
     const res = await POST(req({ email: "me@x.com", password: "pw" }));
     const json = await res.json();
     expect(res.status).toBe(429);
-    expect(json.error).toMatch(/2 min/);
+    expect(json).toMatchObject({ status: "rate_limited", retry_after_seconds: 7200 });
+    expect(json.error).toMatch(/about 2h/);
+    expect(cache.rows.get("garmin_ratelimit")).toMatchObject({ hits: 1, seconds: 7200 });
+  });
+
+  it("during a cooldown → 429 without asking Garmin, and pressing again does not make the wait longer (#843)", async () => {
+    cache.rows.set("garmin_ratelimit", runningCooldown());
+    for (let i = 0; i < 3; i++) {
+      const res = await POST(req({ email: "me@x.com", password: "pw" }));
+      expect(res.status).toBe(429);
+      expect((await res.json()).status).toBe("rate_limited");
+    }
+    expect(workerLogin).not.toHaveBeenCalled();
+    expect(cache.writes).toBe(0);
+    expect(cache.rows.get("garmin_ratelimit")).toMatchObject({ hits: 1, seconds: 7200 });
   });
 
   it("needs_captcha → 409", async () => {

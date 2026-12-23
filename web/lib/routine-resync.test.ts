@@ -4,7 +4,7 @@ vi.mock("./garmin-upload", () => ({ getGarminClient: async () => ({}) }));
 vi.mock("./garmin-delete", () => ({ garminDelete: vi.fn(async () => {}) }));
 
 import { syncRoutine, reconcileMissingRoutineWorkouts } from "./garmin-routine-sync";
-import { ROUTINE_DESC_MARKER, routineToGarminWorkout } from "./garmin-workout";
+import { ROUTINE_DESC_MARKER, routineToGarminWorkout } from "hevy2garmin";
 import { workoutContentHash } from "./garmin-workout-library";
 import { garminDelete } from "./garmin-delete";
 

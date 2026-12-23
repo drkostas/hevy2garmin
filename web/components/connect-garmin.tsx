@@ -91,7 +91,6 @@ export function ConnectGarmin({ connected, directLogin = false }: { connected: b
         setManual(true);
         setError(null);
       } else {
-        if (d.status === "rate_limited") void recordCooldown();
         setError(d.error ?? `Request failed (${res.status}).`);
       }
     } catch (err) {
@@ -122,15 +121,6 @@ export function ConnectGarmin({ connected, directLogin = false }: { connected: b
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
-    }
-  }
-
-  /** Best-effort record of a Garmin rate-limit cooldown. */
-  async function recordCooldown() {
-    try {
-      await fetch(withBasePath("/api/garmin-rate-limited"), { method: "POST" });
-    } catch {
-      /* best-effort */
     }
   }
 

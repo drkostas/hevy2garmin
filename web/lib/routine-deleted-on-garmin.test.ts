@@ -7,7 +7,7 @@ vi.mock("./garmin-delete", async (importOriginal) => {
 });
 
 import { syncRoutine, unscheduleRoutine, todayInZone } from "./garmin-routine-sync";
-import { routineToGarminWorkout } from "./garmin-workout";
+import { routineToGarminWorkout } from "hevy2garmin";
 import { workoutContentHash } from "./garmin-workout-library";
 import { garminDelete, GarminDeleteError } from "./garmin-delete";
 

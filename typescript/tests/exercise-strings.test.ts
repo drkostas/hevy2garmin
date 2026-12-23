@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fitExerciseStrings, exerciseCategoryId } from "./garmin-exercise-strings";
+import { fitExerciseStrings, exerciseCategoryId } from "../src/exercise-strings";
 
 describe("fitExerciseStrings", () => {
   it("maps a real (bench press, barbell) pair to the Garmin enum strings", () => {

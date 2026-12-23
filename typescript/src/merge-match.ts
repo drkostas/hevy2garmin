@@ -49,6 +49,15 @@ export interface MergeMatchOptions {
   activityTypes?: Iterable<string>;
   /** Injectable clock, so the "not finished yet" rule is testable. */
   now?: Date;
+  /**
+   * Activities that already belong to another workout, never matched (#820).
+   *
+   * Two workouts that start close together can both overlap one activity, and
+   * without this the second would claim the first one's activity and replace its
+   * sets. The caller passes the ids its ledger maps to OTHER workouts, so a
+   * workout's own earlier activity can still be found again.
+   */
+  excludeActivityIds?: Iterable<number | string> | null;
 }
 
 /**
@@ -91,7 +100,8 @@ const FUTURE_MARGIN_MS = 5 * 60 * 1000;
  *  - it has a duration above 0, so it is saved rather than in progress,
  *  - it has finished, allowing five minutes of clock skew,
  *  - it covers at least `overlapThreshold` of the workout,
- *  - its start is within `maxDriftMinutes` of the workout's.
+ *  - its start is within `maxDriftMinutes` of the workout's,
+ *  - it is not in `excludeActivityIds` (another workout's activity).
  *
  * Among the survivors, overlap dominates and drift is a small penalty:
  * `score = overlapPct * 100 - driftMinutes * 0.5`.
@@ -105,6 +115,7 @@ export function findMergeMatch(
   const maxDriftMinutes = options.maxDriftMinutes ?? DEFAULT_MAX_DRIFT_MINUTES;
   const types = new Set(options.activityTypes ?? DEFAULT_ACTIVITY_TYPES);
   const now = options.now ?? new Date();
+  const excluded = new Set(Array.from(options.excludeActivityIds ?? [], (id) => String(id)));
 
   const hevyStart = toUtcDate(workout.start_time || workout.startTime || "");
   const hevyEnd = toUtcDate(workout.end_time || workout.endTime || "");
@@ -116,6 +127,7 @@ export function findMergeMatch(
   let best: MergeMatch | null = null;
 
   for (const act of activities) {
+    if (excluded.has(String(act.activityId))) continue;
     if (!types.has(act.activityType?.typeKey ?? "")) continue;
 
     const durationS = act.duration ?? 0;

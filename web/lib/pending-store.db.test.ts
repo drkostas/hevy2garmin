@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import postgres from "postgres";
-import { markSynced, type Sql } from "./pending-store";
+import { knownGarminActivityIds, markSynced, type Sql } from "./pending-store";
 import { SCHEMA_STATEMENTS } from "./schema";
 
 /**
@@ -57,6 +57,7 @@ describe.skipIf(!url)("markSynced against Postgres (#709)", () => {
 
   afterAll(async () => {
     if (ids.length) await db`DELETE FROM synced_workouts WHERE hevy_id = ANY(${ids})`;
+    if (ids.length) await db`DELETE FROM pending_uploads WHERE hevy_id = ANY(${ids})`;
     await db.end();
   });
 
@@ -115,5 +116,22 @@ describe.skipIf(!url)("markSynced against Postgres (#709)", () => {
     const r = await row(hevyId);
     expect(r.synced_at).toBeInstanceOf(Date);
     expect(r.resynced_at).toBeNull();
+  });
+
+  it("knownGarminActivityIds lists other workouts' activities, finished and in flight (#820)", async () => {
+    const mine = id("known-mine");
+    const other = id("known-other");
+    const flying = id("known-flying");
+    const stamp = Date.now();
+    const [mineAct, otherAct, flyingAct] = [`9${stamp}1`, `9${stamp}2`, `9${stamp}3`];
+    await markSynced(mine, { title: "Push", garminActivityId: mineAct, syncMethod: "upload" }, sql);
+    await markSynced(other, { title: "Pull", garminActivityId: otherAct, syncMethod: "upload" }, sql);
+    await db`INSERT INTO pending_uploads (hevy_id, phase, garmin_activity_id) VALUES (${flying}, 'processing', ${flyingAct})`;
+
+    const known = await knownGarminActivityIds(mine, sql);
+    expect(known.has(otherAct)).toBe(true);
+    expect(known.has(flyingAct)).toBe(true);
+    // The workout's own activity stays findable, so a lost ledger row can still be repaired.
+    expect(known.has(mineAct)).toBe(false);
   });
 });

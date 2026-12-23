@@ -1,6 +1,6 @@
 /**
- * Build a Garmin Connect planned-workout payload from a Hevy routine — the body
- * for POST /workout-service/workout. Ported from routine.py
+ * Build a Garmin Connect planned-workout payload from a Hevy routine, the body
+ * for POST /workout-service/workout (#829, moved here from the web app). Ported from routine.py
  * (routine_to_garmin_workout): a timed rest step after each set, warmup vs.
  * working step types, per-set weights in kg or lb, and the provenance marker in
  * the description. The numeric enum ids were reverse-engineered +
@@ -20,8 +20,8 @@
  * not joined into a block (#801). routine.py still emits one flat step per set and
  * is frozen for the PyPI deprecation (#515).
  */
-import { lookupExercise } from "hevy2garmin";
-import { fitExerciseStrings } from "./garmin-exercise-strings";
+import { lookupExercise, type CustomMappings } from "../mapper";
+import { fitExerciseStrings } from "../exercise-strings";
 
 const SPORT_TYPE_STRENGTH = { sportTypeId: 5, sportTypeKey: "strength_training" };
 const STEP_TYPE_WARMUP = { stepTypeId: 1, stepTypeKey: "warmup" };
@@ -38,13 +38,15 @@ const KG_TO_LB = 2.2046226218;
 
 export const ROUTINE_DESC_MARKER = "— synced from Hevy by hevy2garmin";
 
-export interface HevySet {
+export interface RoutineSet {
   type?: string | null;
   reps?: number | null;
+  // A set planned as a range ("8 to 12 reps"). Hevy sends it with `reps` empty (#831).
+  rep_range?: { start?: number | null; end?: number | null } | null;
   duration_seconds?: number | null;
   weight_kg?: number | null;
 }
-export interface HevyExercise {
+export interface RoutineExercise {
   title?: string | null;
   name?: string | null;
   exercise_template_id?: string | null;
@@ -53,20 +55,20 @@ export interface HevyExercise {
   // one (Hevy's routine/workout API; #801). Exercises that share a non-null
   // value are performed together.
   superset_id?: number | string | null;
-  sets?: HevySet[];
+  sets?: RoutineSet[];
 }
 export interface HevyRoutine {
   id?: string;
   title?: string | null;
   name?: string | null;
   notes?: string | null;
-  exercises?: HevyExercise[];
+  exercises?: RoutineExercise[];
 }
 
 type Step = Record<string, unknown>;
-type Ctx = { order: number; groupId: number };
+type Ctx = { order: number; groupId: number; custom?: CustomMappings };
 
-function weightFields(set: HevySet, weightUnit: string): Step {
+function weightFields(set: RoutineSet, weightUnit: string): Step {
   const kg = set.weight_kg;
   if (kg == null) return {};
   if (weightUnit === "pound") {
@@ -75,9 +77,24 @@ function weightFields(set: HevySet, weightUnit: string): Step {
   return { weightValue: kg, weightUnit: WEIGHT_UNIT_KG };
 }
 
+/**
+ * The rep target of a set planned as a range and no reps (#831): the top of the range, or the
+ * one end it has, with the range written out for the step's notes when its ends differ.
+ * Null when the set has reps of its own, or no usable range.
+ */
+function rangeTarget(set: RoutineSet): { reps: number; notes: string | null } | null {
+  if (set.reps != null) return null;
+  const pick = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+  const start = pick(set.rep_range?.start);
+  const end = pick(set.rep_range?.end);
+  const reps = end ?? start;
+  if (reps == null) return null;
+  return { reps, notes: start != null && end != null && start !== end ? `${start} to ${end} reps` : null };
+}
+
 function buildStep(
   order: number,
-  set: HevySet,
+  set: RoutineSet,
   title: string,
   categoryStr: string | null,
   exerciseNameStr: string | null,
@@ -89,9 +106,15 @@ function buildStep(
     stepOrder: order,
     stepType: isWarmup ? STEP_TYPE_WARMUP : STEP_TYPE_INTERVAL,
   };
+  const range = rangeTarget(set);
   if (set.reps != null) {
     step.endCondition = END_REPS;
     step.endConditionValue = Number(set.reps);
+  } else if (range) {
+    // Garmin shows a step's description as its notes on the watch, so the range is there too.
+    step.endCondition = END_REPS;
+    step.endConditionValue = range.reps;
+    if (range.notes) step.description = range.notes;
   } else if (set.duration_seconds != null) {
     step.endCondition = END_TIME;
     step.endConditionValue = Number(set.duration_seconds);
@@ -115,29 +138,30 @@ function restStep(order: number, restSeconds: number): Step {
   };
 }
 
-function isWarmupSet(set: HevySet): boolean {
+function isWarmupSet(set: RoutineSet): boolean {
   return (set.type ?? "").toLowerCase() === "warmup";
 }
 
 /**
  * Two sets are one repeatable step when Garmin would show them the same: the
- * same warmup/working type, the same end condition (reps, or else duration) and
- * the same weight. Mirrors what buildStep reads from a set.
+ * same warmup/working type, the same end condition (reps, else a rep range,
+ * else duration) and the same weight. Mirrors what buildStep reads from a set.
  */
-function setKey(set: HevySet): string {
+function setKey(set: RoutineSet): string {
   const reps = set.reps ?? null;
-  const duration = reps == null ? (set.duration_seconds ?? null) : null;
-  return JSON.stringify([isWarmupSet(set), reps, duration, set.weight_kg ?? null]);
+  const range = rangeTarget(set);
+  const duration = reps == null && range == null ? (set.duration_seconds ?? null) : null;
+  return JSON.stringify([isWarmupSet(set), reps, range, duration, set.weight_kg ?? null]);
 }
 
 /** The Garmin category and exercise-name strings for one Hevy exercise. */
-function exerciseStrings(exercise: HevyExercise): {
+function exerciseStrings(exercise: RoutineExercise, custom?: CustomMappings): {
   title: string;
   categoryStr: string | null;
   exerciseNameStr: string | null;
 } {
   const title = exercise.title || exercise.name || "Exercise";
-  const { category, subcategory } = lookupExercise(title, exercise.exercise_template_id ?? null);
+  const { category, subcategory } = lookupExercise(title, exercise.exercise_template_id ?? null, custom);
   const [categoryStr, exerciseNameStr] = fitExerciseStrings(category, subcategory);
   return { title, categoryStr, exerciseNameStr };
 }
@@ -148,14 +172,14 @@ function exerciseStrings(exercise: HevyExercise): {
  * A timed rest follows each set unless it is the workout's last (#730).
  */
 function emitExercise(
-  exercise: HevyExercise,
+  exercise: RoutineExercise,
   isLastInWorkout: boolean,
   steps: Step[],
   ctx: Ctx,
   weightUnit: string,
   defaultRestSeconds: number | null,
 ): void {
-  const { title, categoryStr, exerciseNameStr } = exerciseStrings(exercise);
+  const { title, categoryStr, exerciseNameStr } = exerciseStrings(exercise, ctx.custom);
   const restSeconds = exercise.rest_seconds ?? defaultRestSeconds;
   const sets = exercise.sets ?? [];
   // A repeat block is used only when every working set of the exercise is
@@ -240,14 +264,14 @@ function emitExercise(
  * member's rest, and the workout's final round has none (#730).
  */
 function emitSuperset(
-  members: HevyExercise[],
+  members: RoutineExercise[],
   isLastInWorkout: boolean,
   steps: Step[],
   ctx: Ctx,
   weightUnit: string,
   defaultRestSeconds: number | null,
 ): void {
-  const strings = members.map(exerciseStrings);
+  const strings = members.map((m) => exerciseStrings(m, ctx.custom));
   const setLists = members.map((m) => m.sets ?? []);
   const last = members[members.length - 1];
   const restSeconds = last.rest_seconds ?? defaultRestSeconds;
@@ -319,6 +343,8 @@ function emitSuperset(
 export interface WorkoutBuildOptions {
   weightUnit?: "kilogram" | "pound";
   defaultRestSeconds?: number | null;
+  /** The user's own exercise mappings, which win over the built-in table as in a workout sync. */
+  customMappings?: CustomMappings;
 }
 
 /** Convert a Hevy routine into a Garmin /workout-service/workout body. */
@@ -330,12 +356,12 @@ export function routineToGarminWorkout(
   const defaultRestSeconds = opts.defaultRestSeconds ?? null;
   const exercises = routine.exercises ?? [];
   const steps: Step[] = [];
-  const ctx: Ctx = { order: 1, groupId: 0 };
+  const ctx: Ctx = { order: 1, groupId: 0, custom: opts.customMappings };
 
   // Consecutive exercises that share a non-null superset_id are one superset
   // unit; every other exercise is its own unit (#801). A lone exercise that
   // carries a superset_id (a one-member group) is treated as ordinary.
-  const units: HevyExercise[][] = [];
+  const units: RoutineExercise[][] = [];
   for (const ex of exercises) {
     const sid = ex.superset_id ?? null;
     const lastUnit = units[units.length - 1];

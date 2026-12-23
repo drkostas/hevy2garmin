@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { routineToGarminWorkout, ROUTINE_DESC_MARKER, type HevyRoutine } from "./garmin-workout";
+import { routineToGarminWorkout, ROUTINE_DESC_MARKER, type HevyRoutine } from "../../src/routines/builder";
+import { fitExerciseStrings } from "../../src/exercise-strings";
 
 type Step = Record<string, unknown>;
 
@@ -303,5 +304,113 @@ describe("routineToGarminWorkout", () => {
     const steps = topSteps(r);
     expect(steps).toHaveLength(1);
     expect(steps[0]).toMatchObject({ type: "RepeatGroupDTO", numberOfIterations: 3, skipLastRestStep: true });
+  });
+});
+
+describe("the user's own exercise mappings (#829)", () => {
+  const routine: HevyRoutine = { exercises: [{ title: "My Odd Press", sets: [{ type: "normal", reps: 5, weight_kg: 50 }] }] };
+
+  it("name the exercise when the built-in table does not know it", () => {
+    const [category, name] = fitExerciseStrings(0, 1);
+    expect(category).not.toBeNull();
+    expect(topSteps(routine, { customMappings: { "My Odd Press": [0, 1] } })[0]).toMatchObject({ category, exerciseName: name });
+  });
+
+  it("leave an unknown exercise as a named step without them", () => {
+    const step = topSteps(routine)[0];
+    expect(step.exerciseName).toBeUndefined();
+    expect(step.stepName).toBe("My Odd Press");
+  });
+});
+
+describe("rep ranges (#831)", () => {
+  // Hevy sends a set planned as a range with `reps` empty and `rep_range: {start, end}`.
+  const ranged = (start: number | null, end: number | null, extra: Record<string, unknown> = {}) => ({
+    type: "normal",
+    reps: null,
+    rep_range: { start, end },
+    weight_kg: 60,
+    ...extra,
+  });
+  const one = (set: Record<string, unknown>): Step =>
+    topSteps({ exercises: [{ title: "Bench Press (Barbell)", sets: [set] }] })[0];
+
+  it("a set with only a range ends on reps, targets the top of the range, and says the range in its notes", () => {
+    expect(one(ranged(8, 12))).toMatchObject({
+      endCondition: { conditionTypeKey: "reps" },
+      endConditionValue: 12,
+      description: "8 to 12 reps",
+      weightValue: 60,
+    });
+  });
+
+  it("a range with only a start, or with the same start and end, targets that number with no notes", () => {
+    const startOnly = one(ranged(10, null));
+    expect(startOnly).toMatchObject({ endCondition: { conditionTypeKey: "reps" }, endConditionValue: 10 });
+    expect(startOnly.description).toBeUndefined();
+    const same = one(ranged(6, 6));
+    expect(same).toMatchObject({ endConditionValue: 6 });
+    expect(same.description).toBeUndefined();
+  });
+
+  it("a range with only an end targets the end", () => {
+    expect(one(ranged(null, 15))).toMatchObject({ endCondition: { conditionTypeKey: "reps" }, endConditionValue: 15 });
+  });
+
+  it("a set with both reps and a range uses the reps and adds no notes", () => {
+    const step = one(ranged(8, 12, { reps: 9 }));
+    expect(step).toMatchObject({ endConditionValue: 9 });
+    expect(step.description).toBeUndefined();
+  });
+
+  it("sets with the same reps are one block even when their ranges differ, since Garmin shows them the same", () => {
+    const steps = topSteps({ exercises: [{ title: "Squat (Barbell)", rest_seconds: 90, sets: [ranged(8, 12, { reps: 9 }), ranged(6, 10, { reps: 9 })] }] });
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({ type: "RepeatGroupDTO", numberOfIterations: 2 });
+  });
+
+  it("a range wins over a duration, and an empty range changes nothing", () => {
+    expect(one(ranged(8, 12, { duration_seconds: 45 }))).toMatchObject({ endCondition: { conditionTypeKey: "reps" }, endConditionValue: 12 });
+    expect(one({ type: "normal", reps: null, rep_range: null, duration_seconds: 45 })).toMatchObject({
+      endCondition: { conditionTypeKey: "time" },
+      endConditionValue: 45,
+    });
+    expect(one({ type: "normal", reps: null, rep_range: { start: null, end: null } })).toMatchObject({
+      endCondition: { conditionTypeKey: "lap.button" },
+    });
+  });
+
+  it("a warmup with a range gets the target too", () => {
+    expect(one(ranged(8, 12, { type: "warmup" }))).toMatchObject({
+      stepType: { stepTypeKey: "warmup" },
+      endConditionValue: 12,
+      description: "8 to 12 reps",
+    });
+  });
+
+  it("identical ranged sets are one repeat block, and sets with different ranges are not grouped", () => {
+    const same = topSteps({ exercises: [{ title: "Squat (Barbell)", rest_seconds: 90, sets: [ranged(8, 12), ranged(8, 12), ranged(8, 12)] }] });
+    expect(same).toHaveLength(1);
+    expect(same[0]).toMatchObject({ type: "RepeatGroupDTO", numberOfIterations: 3 });
+    expect((same[0].workoutSteps as Step[])[0]).toMatchObject({ endConditionValue: 12, description: "8 to 12 reps" });
+
+    const differ = topSteps({ exercises: [{ title: "Squat (Barbell)", rest_seconds: 90, sets: [ranged(8, 12), ranged(10, 12)] }] });
+    expect(differ.some((s) => s.type === "RepeatGroupDTO")).toBe(false);
+    expect(differ.filter((s) => key(s) === "interval").map((s) => s.description)).toEqual(["8 to 12 reps", "10 to 12 reps"]);
+  });
+
+  it("a uniform superset of ranged sets is one block with each member's range", () => {
+    const steps = topSteps({
+      exercises: [
+        { title: "Bench Press (Barbell)", superset_id: 1, sets: [ranged(8, 12), ranged(8, 12)] },
+        { title: "Bent Over Row (Barbell)", superset_id: 1, rest_seconds: 60, sets: [ranged(10, 15), ranged(10, 15)] },
+      ],
+    });
+    expect(steps).toHaveLength(1);
+    const children = steps[0].workoutSteps as Step[];
+    expect(children.filter((s) => key(s) === "interval").map((s) => [s.endConditionValue, s.description])).toEqual([
+      [12, "8 to 12 reps"],
+      [15, "10 to 15 reps"],
+    ]);
   });
 });
