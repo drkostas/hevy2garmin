@@ -26,6 +26,9 @@ import { DB_PASSWORD, DB_URL, PICTURES } from "./shared";
  * The page's own calls to /api are refused. Nothing here reaches a service
  * outside this machine, and no banner moves the layout between two runs.
  *
+ * The two tests do not lean on each other. Each one sets the zone it needs, so
+ * the second still runs, and still takes its pictures, when the first fails.
+ *
  * The database is the one TEST_DATABASE_URL names. The rows added here are
  * removed at the end and the saved profile is put back as it was. A database
  * that already holds a Hevy or a Garmin connection, or newer sync rows, fails
@@ -57,8 +60,6 @@ let sql: ReturnType<typeof postgres>;
 const added = { syncLog: [] as string[], workouts: [] as string[], routines: [] as string[], platforms: [] as string[] };
 /** The profile as it was: `null` when there was no row. */
 let profileBefore: { value: string } | null = null;
-
-test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
   mkdirSync(PICTURES, { recursive: true });
