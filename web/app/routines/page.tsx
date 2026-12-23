@@ -5,6 +5,7 @@ import { HevyRoutinesList } from "@/components/hevy-routines-list";
 import { RoutineSchedules } from "@/components/routine-schedules";
 import { RoutineRemove } from "@/components/routine-remove";
 
+import { formatWhen, loadDisplayZone } from "@/lib/display-time";
 import { connection } from "next/server";
 
 // Self-hosted, this reads Postgres per request and renders dynamically. The public
@@ -28,6 +29,8 @@ interface RoutinesData {
   total: number;
   scheduled: number;
   rows: RoutineRow[];
+  /** The zone saved in the profile, for the times on this page (#882). */
+  timeZone?: string;
 }
 
 const EMPTY: RoutinesData = { dbConfigured: false, total: 0, scheduled: 0, rows: [] };
@@ -43,7 +46,7 @@ async function loadRoutines(): Promise<RoutinesData> {
     return EMPTY;
   }
 
-  const [rows, scheduleEntries] = await Promise.all([
+  const [rows, scheduleEntries, timeZone] = await Promise.all([
     sql`
       SELECT hevy_routine_id, title, COALESCE(status, 'success') AS status,
              garmin_workout_id, scheduled_date, synced_at
@@ -68,6 +71,7 @@ async function loadRoutines(): Promise<RoutinesData> {
     `.catch(
       () => [] as Array<{ hevy_routine_id: string; schedule_id: string; scheduled_date: string | null }>,
     ),
+    loadDisplayZone(sql),
   ]);
 
   const schedules = new Map<string, Array<{ scheduleId: string; date: string }>>();
@@ -93,20 +97,8 @@ async function loadRoutines(): Promise<RoutinesData> {
     total: mapped.length,
     scheduled: mapped.filter((r) => r.schedule_count > 0).length,
     rows: mapped,
+    timeZone,
   };
-}
-
-function fmtDate(value: string | null): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 
@@ -209,7 +201,7 @@ export default async function RoutinesPage() {
                     <RoutineSchedules hevyRoutineId={r.hevy_routine_id} entries={r.schedules} />
                   </td>
                   <td className="whitespace-nowrap px-4 py-2 tabular-nums text-text-muted">
-                    {fmtDate(r.synced_at)}
+                    {formatWhen(r.synced_at, data.timeZone)}
                   </td>
                   <td className="px-4 py-2 text-right">
                     <RoutineRemove hevyRoutineId={r.hevy_routine_id} title={r.title || "this routine"} />

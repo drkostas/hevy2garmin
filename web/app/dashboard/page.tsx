@@ -17,6 +17,8 @@ import { UpdateBanner } from "@/components/update-banner";
 import { VersionFooterView } from "@/components/version-footer";
 import { getVersionInfo } from "@/lib/version";
 
+import { formatWhen, loadDisplayZone } from "@/lib/display-time";
+import { WhenText } from "@/components/when-text";
 import { connection } from "next/server";
 
 // Self-hosted, this reads Postgres per request and renders dynamically. The public
@@ -60,6 +62,8 @@ interface DashboardData {
   syncLog: SyncLogEntry[];
   autoSyncEnabled: boolean;
   autoSyncInterval: number;
+  /** The zone saved in the profile, for the times on this page (#882). */
+  timeZone?: string;
 }
 
 const EMPTY: DashboardData = {
@@ -91,7 +95,7 @@ async function loadDashboard(): Promise<DashboardData> {
   try {
     // A missing table degrades to a sane default. Any other failure means the database did not
     // answer, and the catch below says so rather than showing an empty account (#765).
-    const [hevyConn, garminConn, counts, recent, syncLog, autoSync, pendingRow, routinesRow] = await Promise.all([
+    const [hevyConn, garminConn, counts, recent, syncLog, autoSync, pendingRow, routinesRow, timeZone] = await Promise.all([
       loadHevyConnection(sql),
       loadGarminConnection(sql),
       sql`
@@ -130,6 +134,7 @@ async function loadDashboard(): Promise<DashboardData> {
           )::int AS scheduled
         FROM synced_routines
       `.catch(ifNoTable([] as Array<{ total: number; scheduled: number }>)),
+      loadDisplayZone(sql),
     ]);
 
     const autoSyncValue =
@@ -170,23 +175,12 @@ async function loadDashboard(): Promise<DashboardData> {
       })),
       autoSyncEnabled: Boolean(autoSyncValue.enabled),
       autoSyncInterval: Number(autoSyncValue.interval_minutes) || 120,
+      timeZone,
     };
   } catch (error) {
     console.error("[loadDashboard] the database did not answer:", (error as Error)?.message ?? error);
     return { ...EMPTY, dbConfigured: true, dbDown: true };
   }
-}
-
-function fmtDate(value: string | null): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 function ConnectionBadge({ label, connected }: { label: string; connected: boolean }) {
@@ -357,7 +351,7 @@ export default async function DashboardPage() {
                     {w.title || "Untitled workout"}
                   </div>
                   <div className="mt-0.5 text-xs text-text-muted">
-                    {fmtDate(w.synced_at)}
+                    {formatWhen(w.synced_at, data.timeZone, "short")}
                     {w.calories > 0 && <span> · {w.calories} kcal</span>}
                     {w.avg_hr != null && <span> · {w.avg_hr} bpm avg</span>}
                   </div>
@@ -369,7 +363,8 @@ export default async function DashboardPage() {
         )}
       </section>
 
-      {/* Sync log */}
+      {/* Sync log. Below 640 px its cells are narrower, and the time breaks only between the day and
+          the hour, so the five columns fit a phone (#883). */}
       <section>
         <h2 className="mb-3 text-lg font-semibold text-text">Sync log</h2>
         {data.syncLog.length === 0 ? (
@@ -381,22 +376,24 @@ export default async function DashboardPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-text-muted">
-                  <th className="px-4 py-2 font-medium">When</th>
-                  <th className="px-4 py-2 font-medium">Trigger</th>
-                  <th className="px-4 py-2 text-right font-medium">Synced</th>
-                  <th className="px-4 py-2 text-right font-medium">Skipped</th>
-                  <th className="px-4 py-2 text-right font-medium">Failed</th>
+                  <th className="px-2 py-2 font-medium sm:px-4">When</th>
+                  <th className="px-2 py-2 font-medium sm:px-4">Trigger</th>
+                  <th className="px-2 py-2 text-right font-medium sm:px-4">Synced</th>
+                  <th className="px-2 py-2 text-right font-medium sm:px-4">Skipped</th>
+                  <th className="px-2 py-2 text-right font-medium sm:px-4">Failed</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {data.syncLog.map((entry) => (
                   <tr key={entry.id}>
-                    <td className="px-4 py-2 text-text-secondary">{fmtDate(entry.time)}</td>
-                    <td className="px-4 py-2 text-text-secondary">{entry.trigger}</td>
-                    <td className="px-4 py-2 text-right text-success">{entry.synced}</td>
-                    <td className="px-4 py-2 text-right text-text-muted">{entry.skipped}</td>
+                    <td className="px-2 py-2 text-text-secondary sm:px-4">
+                      <WhenText value={entry.time} timeZone={data.timeZone} />
+                    </td>
+                    <td className="px-2 py-2 text-text-secondary sm:px-4">{entry.trigger}</td>
+                    <td className="px-2 py-2 text-right text-success sm:px-4">{entry.synced}</td>
+                    <td className="px-2 py-2 text-right text-text-muted sm:px-4">{entry.skipped}</td>
                     <td
-                      className={`px-4 py-2 text-right ${
+                      className={`px-2 py-2 text-right sm:px-4 ${
                         entry.failed > 0 ? "text-danger" : "text-text-muted"
                       }`}
                     >
