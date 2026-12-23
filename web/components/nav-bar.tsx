@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 import { useState } from "react";
 import { withBasePath } from "@/lib/base-path";
 
@@ -41,12 +41,12 @@ export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
     <>
       {/* Desktop: top bar */}
       <nav className="hidden md:flex items-center justify-between px-6 py-3 bg-surface-elevated border-b border-border sticky top-0 z-40">
-        <Link href="/dashboard" className="text-lg font-bold text-text">
+        <IntentLink href="/dashboard" className="text-lg font-bold text-text">
           hevy2garmin
-        </Link>
+        </IntentLink>
         <div className="flex items-center gap-1">
           {NAV_ITEMS.map(({ href, label }) => (
-            <Link
+            <IntentLink
               key={href}
               href={href}
               className={`px-4 py-2 text-sm rounded-lg transition-colors ${
@@ -56,7 +56,7 @@ export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
               }`}
             >
               {label}
-            </Link>
+            </IntentLink>
           ))}
           {authEnabled && (
             <button
@@ -74,7 +74,7 @@ export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
       {/* Mobile: bottom tab bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around bg-surface-elevated border-t border-border py-2 pb-[env(safe-area-inset-bottom)]">
         {NAV_ITEMS.map(({ href, label, icon }) => (
-          <Link
+          <IntentLink
             key={href}
             href={href}
             className={`flex flex-col items-center gap-0.5 px-2 py-1 min-w-[52px] ${
@@ -83,7 +83,7 @@ export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
           >
             <span className="text-lg">{icon}</span>
             <span className="text-[10px] font-medium">{label}</span>
-          </Link>
+          </IntentLink>
         ))}
         {authEnabled && (
           <button
