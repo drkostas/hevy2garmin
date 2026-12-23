@@ -6,6 +6,7 @@ import { demoMode } from "@/lib/demo";
 import { demoHistory } from "@/lib/demo-data";
 import { resyncedLabel } from "@/lib/resynced";
 
+import { formatWhen, loadDisplayZone } from "@/lib/display-time";
 import { connection } from "next/server";
 
 // Self-hosted, this reads Postgres per request and renders dynamically. The public
@@ -31,6 +32,8 @@ interface HistoryData {
   dbConfigured: boolean;
   total: number;
   rows: HistoryRow[];
+  /** The zone saved in the profile, for the times on this page (#882). */
+  timeZone?: string;
 }
 
 const EMPTY: HistoryData = { dbConfigured: false, total: 0, rows: [] };
@@ -46,7 +49,7 @@ async function loadHistory(): Promise<HistoryData> {
   }
 
   try {
-    const [counts, rows] = await Promise.all([
+    const [counts, rows, timeZone] = await Promise.all([
       sql`SELECT count(*)::int AS total FROM synced_workouts`.catch(ifNoTable([] as Array<{ total: number }>)),
       sql`
         SELECT hevy_id, title, synced_at, resynced_at, calories, avg_hr,
@@ -55,10 +58,12 @@ async function loadHistory(): Promise<HistoryData> {
         ORDER BY synced_at DESC
         LIMIT ${LIMIT}
       `.catch(ifNoTable([] as HistoryRow[])),
+      loadDisplayZone(sql),
     ]);
 
     return {
       dbConfigured: true,
+      timeZone,
       total: counts[0]?.total ?? 0,
       rows: rows.map((r) => ({
         hevy_id: r.hevy_id,
@@ -77,22 +82,9 @@ async function loadHistory(): Promise<HistoryData> {
   }
 }
 
-function fmtDate(value: string | null): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 /** When a resync last rewrote the row, on its own line under the sync date. */
-function ResyncedNote({ at }: { at: string | null }) {
-  const label = resyncedLabel(at, fmtDate);
+function ResyncedNote({ at, timeZone }: { at: string | null; timeZone?: string }) {
+  const label = resyncedLabel(at, (value) => formatWhen(value, timeZone));
   return label ? <div className="text-xs">{label}</div> : null;
 }
 
@@ -196,8 +188,8 @@ export default async function HistoryPage() {
               {data.rows.map((r) => (
                 <tr key={r.hevy_id}>
                   <td className="whitespace-nowrap px-4 py-2 tabular-nums text-text-muted">
-                    {fmtDate(r.synced_at)}
-                    <ResyncedNote at={r.resynced_at} />
+                    {formatWhen(r.synced_at, data.timeZone)}
+                    <ResyncedNote at={r.resynced_at} timeZone={data.timeZone} />
                   </td>
                   <td className="px-4 py-2 font-medium text-text">
                     {r.title || "Untitled workout"}

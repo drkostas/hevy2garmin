@@ -380,3 +380,23 @@ jobs:
       - name: The store's upserts against real Postgres
         working-directory: web
         run: TEST_DATABASE_URL="${DATABASE_URL:?}" npx vitest run --no-file-parallelism lib/pending-store.db.test.ts lib/workout-photos.db.test.ts
+
+      # The pages in a real browser, against rows (#881). The smoke in check-web
+      # has no database, so it cannot see a time or a filled table. After the
+      # steps above, because it adds rows and saves a profile for its own run.
+      - name: Times follow the saved zone and the sync log fits a phone
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          TEST_DATABASE_URL="${DATABASE_URL:?}" npx playwright test --config playwright.db.config.ts
+        env:
+          CI: "1"
+
+      - name: Keep the pictures that step took
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-pictures
+          path: web/test-results/db/pictures
+          if-no-files-found: ignore
+          retention-days: 14

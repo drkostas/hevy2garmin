@@ -19,6 +19,8 @@ const PORT = process.env.E2E_PORT ?? "8097";
  */
 export default defineConfig({
   testDir: "./e2e",
+  // e2e/db needs rows in a database and has its own config, playwright.db.config.ts.
+  testIgnore: "**/db/**",
   timeout: 30_000,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",

@@ -8,6 +8,7 @@ import { ConnectGarmin } from "@/components/connect-garmin";
 import { directGarminLogin } from "@/lib/direct-login-flag";
 import { SetupTimezone } from "@/components/setup-timezone";
 
+import { displayZone, formatWhen } from "@/lib/display-time";
 import { connection } from "next/server";
 
 // Self-hosted, this reads Postgres per request and renders dynamically. The public
@@ -47,13 +48,6 @@ async function loadSetup(): Promise<SetupData> {
       ? ((raw as { timezone: string }).timezone.trim() || null)
       : null;
   return { dbConfigured: true, hevy, garmin, timezone: tz };
-}
-
-function fmtDate(value: string | null): string {
-  if (!value) return "";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
 /**
@@ -129,6 +123,8 @@ export default async function SetupPage() {
   // proxy makes for every demo page (#634).
   if (productionRuntime() && !authEnabled() && !demoMode()) return <SetPasswordFirst />;
   const data = await loadSetup();
+  // The dates on this page are in the zone saved in the profile (#882).
+  const zone = displayZone(data.timezone);
   const hevyConnected = data.hevy.connected;
   const garminConnected = data.garmin.connected;
 
@@ -155,7 +151,7 @@ export default async function SetupPage() {
         </div>
         {hevyConnected && data.hevy.connectedAt && (
           <p className="mb-3 text-xs text-text-muted">
-            Connected {fmtDate(data.hevy.connectedAt)}.
+            Connected {formatWhen(data.hevy.connectedAt, zone, "date")}.
           </p>
         )}
         <ConnectHevy connected={hevyConnected} />
@@ -169,7 +165,7 @@ export default async function SetupPage() {
         </div>
         {garminConnected && data.garmin.connectedAt && (
           <p className="mb-3 text-xs text-text-muted">
-            Connected {fmtDate(data.garmin.connectedAt)}.
+            Connected {formatWhen(data.garmin.connectedAt, zone, "date")}.
           </p>
         )}
         <ConnectGarmin connected={garminConnected} directLogin={directGarminLogin()} />
