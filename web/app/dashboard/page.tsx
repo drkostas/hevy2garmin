@@ -14,6 +14,8 @@ import { PipelineDiagram } from "@/components/pipeline-diagram";
 import { HEVY_TO_GARMIN } from "hevy2garmin";
 import { withBasePath } from "@/lib/base-path";
 import { UpdateBanner } from "@/components/update-banner";
+import { VersionFooterView } from "@/components/version-footer";
+import { getVersionInfo } from "@/lib/version";
 
 import { connection } from "next/server";
 
@@ -407,6 +409,8 @@ export default async function DashboardPage() {
           </div>
         )}
       </section>
+
+      <VersionFooterView version={getVersionInfo()} />
     </main>
   );
 }
