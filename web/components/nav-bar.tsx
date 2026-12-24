@@ -7,6 +7,7 @@ import { withBasePath } from "@/lib/base-path";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: "◉" },
+  { href: "/plan", label: "Plan", icon: "▤" },
   { href: "/workouts", label: "Workouts", icon: "≡" },
   { href: "/routines", label: "Routines", icon: "◱" },
   { href: "/mappings", label: "Mappings", icon: "⇄" },
@@ -72,12 +73,12 @@ export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
       </nav>
 
       {/* Mobile: bottom tab bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around bg-surface-elevated border-t border-border py-2 pb-[env(safe-area-inset-bottom)]">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 flex items-center justify-between overflow-x-auto bg-surface-elevated border-t border-border py-2 pb-[env(safe-area-inset-bottom)]">
         {NAV_ITEMS.map(({ href, label, icon }) => (
           <IntentLink
             key={href}
             href={href}
-            className={`flex flex-col items-center gap-0.5 px-2 py-1 min-w-[52px] ${
+            className={`flex flex-col items-center shrink-0 gap-0.5 px-2 py-1 min-w-[52px] ${
               isActive(href) ? "text-teal" : "text-text-muted"
             }`}
           >
@@ -90,7 +91,7 @@ export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
             type="button"
             onClick={logout}
             disabled={loggingOut}
-            className="flex flex-col items-center gap-0.5 px-2 py-1 min-w-[52px] text-text-muted disabled:opacity-50"
+            className="flex flex-col items-center shrink-0 gap-0.5 px-2 py-1 min-w-[52px] text-text-muted disabled:opacity-50"
           >
             <span className="text-lg">⏻</span>
             <span className="text-[10px] font-medium">Log out</span>

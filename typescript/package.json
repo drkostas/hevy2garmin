@@ -57,6 +57,10 @@
       "types": "./dist/routines/index.d.ts",
       "default": "./dist/routines/index.js"
     },
+    "./planner": {
+      "types": "./dist/planner.d.ts",
+      "default": "./dist/planner.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -75,7 +79,8 @@
     "directory": "typescript"
   },
   "dependencies": {
-    "@garmin/fitsdk": "^21.0.0"
+    "@garmin/fitsdk": "^21.0.0",
+    "machobrace": "^0.1.0"
   },
   "peerDependencies": {
     "garmin-auth": ">=0.1.0 <1.0.0",
