@@ -133,3 +133,19 @@ describe("one call reads the clock once (#877)", () => {
     expect(times[3]).toBe(times[4]);
   });
 });
+
+describe("the sample dates move with the day (#871)", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("a page built a week later shows every date a week later", () => {
+    const read = () => ({ dashboard: demoDashboard(), history: demoHistory(), workouts: demoWorkouts(), routines: demoRoutines() });
+    const dates = (v: unknown) => (JSON.stringify(v).match(/\d{4}-\d{2}-\d{2}/g) ?? []).map((d) => Date.parse(d));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-03-02T12:00:00Z"));
+    const before = dates(read());
+    vi.setSystemTime(new Date("2026-03-09T12:00:00Z"));
+    const after = dates(read());
+    expect(before.length).toBeGreaterThan(50);
+    expect(after.map((d, i) => (d - before[i]) / DAY)).toEqual(before.map(() => 7));
+  });
+});

@@ -236,6 +236,12 @@ jobs:
         env:
           CI: "1"
 
+      - name: The public demo stores its pages and builds them again (#871)
+        # Last in this job, because it replaces the build the steps above use.
+        env:
+          DEMO_MODE: "true"
+        run: npm run build && node scripts/check-demo-pages.mjs
+
   check-fresh-fork-web:
     # What a forker's Vercel deploy of the Next.js dashboard gets: a strict `npm ci` (a stale
     # lockfile must FAIL here, not on their first deploy), a build, and a boot with nothing but
