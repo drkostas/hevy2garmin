@@ -1,19 +1,21 @@
 import { HEVY_TO_GARMIN } from "hevy2garmin";
+import { connection } from "next/server";
 import { DatabaseDownPage } from "@/components/database-down";
-import { ifNoTable } from "@/lib/missing-table";
-import { getDb } from "@/lib/db";
-import { demoMode } from "@/lib/demo";
-import { demoMappings } from "@/lib/demo-data";
-import {
-  CATEGORY_OPTIONS,
-  categoryName,
-} from "@/lib/garmin-categories";
+import { Peaks, PeaksWords, type Peak } from "@/components/look/pictures";
+import { NoDatabase, Nothing, Part, Scene } from "@/components/look/scene";
 import { DeleteMappingButton, MappingForm } from "@/components/mapping-form";
 import { MappingsTable } from "@/components/mappings-table";
 import { UnmappedCard } from "@/components/unmapped-card";
-
-import { connection } from "next/server";
-import { Suspense } from "react";
+import { getDb } from "@/lib/db";
+import { demoMode } from "@/lib/demo";
+import { demoDrawn, demoMappings } from "@/lib/demo-data";
+import { loadWorkouts, totalsOf, type DrawnWorkout } from "@/lib/drawn-workouts";
+import { CATEGORY_OPTIONS, categoryName } from "@/lib/garmin-categories";
+import type { Voice } from "@/lib/look/columns";
+import { doneExercises } from "@/lib/look/exercises";
+import { loadVoice } from "@/lib/look/page-data";
+import { bestText } from "@/lib/look/words";
+import { ifNoTable } from "@/lib/missing-table";
 
 // Self-hosted, this reads Postgres per request and renders dynamically. The public
 // demo has no database and serves fixed sample data, so it prerenders as a static
@@ -31,134 +33,99 @@ interface MappingsData {
   dbDown?: boolean;
   dbConfigured: boolean;
   custom: CustomMapping[];
-  builtin: Array<{ name: string; category: number; subcategory: number }>;
+  workouts: DrawnWorkout[];
+  voice: Voice;
 }
 
+/** The workouts whose exercises the picture draws. */
+const DRAWN = 60;
+const EMPTY: MappingsData = { dbConfigured: false, custom: [], workouts: [], voice: { unit: "kg", timeZone: undefined } };
+
 async function loadMappings(): Promise<MappingsData> {
-  // The built-in map ships with the package — available regardless of DB state.
-  const builtin = Object.entries(HEVY_TO_GARMIN).map(([name, pair]) => ({
-    name,
-    category: pair[0],
-    subcategory: pair[1],
-  }));
-
-  if (demoMode()) return { dbConfigured: true, custom: demoMappings(), builtin };
-
+  if (demoMode()) return { ...EMPTY, dbConfigured: true, custom: demoMappings(), workouts: demoDrawn() };
   let sql: ReturnType<typeof getDb>;
   try {
     sql = getDb();
   } catch {
-    return { dbConfigured: false, custom: [], builtin };
+    return EMPTY;
   }
-
   try {
-    const rows = await sql`
-      SELECT hevy_name, category, subcategory
-      FROM custom_mappings
-      ORDER BY hevy_name ASC
-    `.catch(ifNoTable([] as CustomMapping[]));
-
-    return {
-      dbConfigured: true,
-      custom: rows.map((r) => ({
-        hevy_name: r.hevy_name,
-        category: Number(r.category),
-        subcategory: Number(r.subcategory),
-      })),
-      builtin,
-    };
+    const [rows, workouts, voice] = await Promise.all([
+      sql`
+        SELECT hevy_name, category, subcategory
+        FROM custom_mappings
+        ORDER BY hevy_name ASC
+      `.catch(ifNoTable([] as CustomMapping[])) as Promise<CustomMapping[]>,
+      loadWorkouts(sql, DRAWN),
+      loadVoice(sql),
+    ]);
+    return { dbConfigured: true, custom: [...rows], workouts, voice };
   } catch (error) {
     console.error("[loadMappings] the database did not answer:", (error as Error)?.message ?? error);
-    return { dbConfigured: true, dbDown: true, custom: [], builtin };
+    return { ...EMPTY, dbConfigured: true, dbDown: true };
   }
+}
+
+/** The eight exercises that are done most often, the heaviest first. */
+function peaksOf({ workouts, custom, voice }: MappingsData): Peak[] {
+  return doneExercises(workouts, custom)
+    .slice(0, 8)
+    .map(({ name, best, garmin }) => ({
+      name,
+      best,
+      garmin,
+      value: bestText(totalsOf({ exercises: [{ title: name, sets: [{ kg: best.kg, reps: best.reps, secs: best.secs, metres: null, warmup: false }] }] }).best, voice.unit)?.value ?? null,
+    }))
+    .sort((a, b) => (b.best.kg ?? 0) - (a.best.kg ?? 0) || (b.best.reps ?? 0) - (a.best.reps ?? 0));
 }
 
 export default async function MappingsPage() {
   if (!demoMode()) await connection();
   const data = await loadMappings();
-  if (data.dbDown) return <DatabaseDownPage title="Exercise mappings" />;
+  if (data.dbDown) return <DatabaseDownPage title="Exercises" />;
 
+  const peaks = peaksOf(data);
+  // The map comes with the package, so it is there without a database too.
+  const builtin = Object.entries(HEVY_TO_GARMIN).map(([name, pair]) => ({ name, category: pair[0], subcategory: pair[1] }));
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 md:px-6">
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold text-text">Exercise mappings</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          {data.builtin.length} Hevy exercises mapped to Garmin FIT categories.
-          When you upload a workout, each exercise is translated so it displays
-          correctly in Garmin Connect.
-        </p>
-      </header>
-
-      {!data.dbConfigured && (
-        <div className="mb-6 rounded-lg border border-warm/40 bg-warm/10 p-4 text-sm text-warm">
-          No database is configured (DATABASE_URL is unset). Custom mappings are
-          unavailable; the built-in map below still works.
-        </div>
-      )}
-
-      {/* Unmapped exercises (from recent Hevy workouts) */}
+    <Scene
+      title="Your exercises"
+      under={
+        peaks.length > 0
+          ? "Each mountain is the best set of one exercise. The words under it say what Garmin calls it."
+          : "Garmin has its own names for exercises. This page says which name each one from Hevy gets."
+      }
+      picture={peaks.length > 0 && <Peaks peaks={peaks} label="The best set of the exercises you do most often" />}
+    >
+      {!data.dbConfigured && <NoDatabase>The names that come with hevy2garmin are below.</NoDatabase>}
+      {peaks.length > 0 && <PeaksWords peaks={peaks} />}
       <UnmappedCard categories={CATEGORY_OPTIONS} />
-
-      {/* Add a custom mapping */}
-      <section className="mb-8" id="mapping-form">
-        <h2 className="mb-3 text-lg font-semibold text-text">
-          Add a custom mapping
-        </h2>
-        <div className="rounded-xl border border-border bg-surface-elevated p-4">
-          <Suspense fallback={null}>
-            <MappingForm categories={CATEGORY_OPTIONS} />
-          </Suspense>
-          <p className="mt-3 text-xs text-text-muted">
-            A custom mapping overrides the built-in map for that exact Hevy
-            exercise name. Sub ID 0 uses the category&apos;s generic exercise.
-          </p>
-        </div>
-      </section>
-
-      {/* Custom mappings */}
-      <section className="mb-8">
-        <h2 className="mb-3 text-lg font-semibold text-text">
-          Your custom mappings ({data.custom.length})
-        </h2>
+      <Part title="Give an exercise another name" id="mapping-form" under="Write it exactly as Hevy has it. The number 0 means the general exercise of the group.">
+        <MappingForm categories={CATEGORY_OPTIONS} />
+      </Part>
+      <Part title="The names you chose">
         {data.custom.length === 0 ? (
-          <div className="rounded-lg border border-border bg-surface p-6 text-center text-sm text-text-muted">
-            No custom mappings yet. Add one above to override a built-in mapping.
-          </div>
+          <Nothing>You chose none yet, so every exercise has the name that comes with hevy2garmin.</Nothing>
         ) : (
-          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-elevated">
+          <ul className="rows max-w-[1000px]">
             {data.custom.map((m) => (
-              <li
-                key={m.hevy_name}
-                className="flex items-center justify-between gap-3 px-4 py-3"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-medium text-text">
-                    {m.hevy_name}
-                  </div>
-                  <div className="mt-0.5 text-xs text-text-muted">
-                    {categoryName(m.category)} · cat {m.category} · sub{" "}
-                    {m.subcategory}
-                  </div>
-                </div>
+              <li key={m.hevy_name} className="flex items-center justify-between gap-5 py-2.5">
+                <span className="min-w-0">
+                  <span className="block font-[600]">{m.hevy_name}</span>
+                  <span className="block text-soft">
+                    {categoryName(m.category)}
+                    {m.subcategory ? `, number ${m.subcategory}` : ""}
+                  </span>
+                </span>
                 <DeleteMappingButton hevyName={m.hevy_name} />
               </li>
             ))}
           </ul>
         )}
-      </section>
-
-      {/* Full mapping table (built-in + custom, searchable) */}
-      <section>
-        <h2 className="mb-3 text-lg font-semibold text-text">All mappings</h2>
-        <MappingsTable
-          builtin={data.builtin}
-          custom={data.custom.map((m) => ({
-            name: m.hevy_name,
-            category: m.category,
-            subcategory: m.subcategory,
-          }))}
-        />
-      </section>
-    </main>
+      </Part>
+      <Part title="All exercises">
+        <MappingsTable builtin={builtin} custom={data.custom.map((m) => ({ name: m.hevy_name, category: m.category, subcategory: m.subcategory }))} />
+      </Part>
+    </Scene>
   );
 }

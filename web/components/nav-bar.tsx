@@ -1,30 +1,32 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import { IntentLink } from "@/components/intent-link";
-import { useState } from "react";
 import { withBasePath } from "@/lib/base-path";
 
-const NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard", icon: "◉" },
-  { href: "/workouts", label: "Workouts", icon: "≡" },
-  { href: "/routines", label: "Routines", icon: "◱" },
-  { href: "/mappings", label: "Mappings", icon: "⇄" },
-  { href: "/history", label: "History", icon: "◷" },
-  { href: "/settings", label: "Settings", icon: "⚙" },
-  { href: "/setup", label: "Setup", icon: "⇆" },
+/** `also` are the pages without a word of their own in the menu. */
+const PAGES: Array<{ href: string; label: string; also?: string[] }> = [
+  { href: "/dashboard", label: "Start" },
+  { href: "/workouts", label: "Workouts" },
+  { href: "/routines", label: "Routines" },
+  { href: "/mappings", label: "Exercises" },
+  { href: "/settings", label: "Settings", also: ["/setup"] },
 ];
 
 export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
+  const menu = useRef<HTMLDialogElement>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const isActive = (href: string) =>
-    pathname === href || pathname.startsWith(href + "/");
+  const isActive = (page: (typeof PAGES)[number]) =>
+    [page.href, ...(page.also ?? [])].some((href) => pathname === href || pathname.startsWith(href + "/"));
 
   // Hide the whole bar on the login screen.
   if (pathname === "/login") return null;
+
+  const close = () => menu.current?.close();
 
   async function logout() {
     setLoggingOut(true);
@@ -33,70 +35,69 @@ export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
     } catch {
       // ignore — navigate to login regardless
     }
+    close();
     router.push("/login");
     router.refresh();
   }
 
   return (
-    <>
-      {/* Desktop: top bar */}
-      <nav className="hidden md:flex items-center justify-between px-6 py-3 bg-surface-elevated border-b border-border sticky top-0 z-40">
-        <IntentLink href="/dashboard" className="text-lg font-bold text-text">
-          hevy2garmin
-        </IntentLink>
-        <div className="flex items-center gap-1">
-          {NAV_ITEMS.map(({ href, label }) => (
-            <IntentLink
-              key={href}
-              href={href}
-              className={`px-4 py-2 text-sm rounded-lg transition-colors ${
-                isActive(href)
-                  ? "bg-warm/20 text-warm font-medium"
-                  : "text-text-secondary hover:text-text hover:bg-surface-hover"
-              }`}
-            >
-              {label}
-            </IntentLink>
-          ))}
-          {authEnabled && (
-            <button
-              type="button"
-              onClick={logout}
-              disabled={loggingOut}
-              className="ml-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-active disabled:opacity-50"
-            >
-              {loggingOut ? "Logging out…" : "Log out"}
-            </button>
-          )}
-        </div>
-      </nav>
+    <header className="edge flex items-center justify-between gap-6 bg-sky pt-[max(26px,env(safe-area-inset-top))] pb-2 text-ink md:pt-9">
+      <IntentLink href="/dashboard" className="text-[18px] font-[650] tracking-[-0.01em] md:text-[19px]">
+        hevy2garmin
+      </IntentLink>
 
-      {/* Mobile: bottom tab bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around bg-surface-elevated border-t border-border py-2 pb-[env(safe-area-inset-bottom)]">
-        {NAV_ITEMS.map(({ href, label, icon }) => (
+      <nav aria-label="Pages" className="flex items-center gap-7 max-md:hidden">
+        {PAGES.map((page) => (
           <IntentLink
-            key={href}
-            href={href}
-            className={`flex flex-col items-center gap-0.5 px-2 py-1 min-w-[52px] ${
-              isActive(href) ? "text-teal" : "text-text-muted"
-            }`}
+            key={page.href}
+            href={page.href}
+            aria-current={isActive(page) ? "page" : undefined}
+            className={`py-2 hover:underline hover:underline-offset-4 ${isActive(page) ? "font-[700]" : ""}`}
           >
-            <span className="text-lg">{icon}</span>
-            <span className="text-[10px] font-medium">{label}</span>
+            {page.label}
           </IntentLink>
         ))}
         {authEnabled && (
-          <button
-            type="button"
-            onClick={logout}
-            disabled={loggingOut}
-            className="flex flex-col items-center gap-0.5 px-2 py-1 min-w-[52px] text-text-muted disabled:opacity-50"
-          >
-            <span className="text-lg">⏻</span>
-            <span className="text-[10px] font-medium">Log out</span>
+          <button type="button" onClick={logout} disabled={loggingOut} className="cursor-pointer py-2 hover:underline hover:underline-offset-4 disabled:opacity-55">
+            {loggingOut ? "Logging out…" : "Log out"}
           </button>
         )}
       </nav>
-    </>
+
+      <button type="button" aria-label="Open the menu" onClick={() => menu.current?.showModal()} className="-m-3 cursor-pointer p-3 md:hidden">
+        <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true">
+          <path d="M0 6h24M0 14h24" stroke="currentColor" strokeWidth="2.5" />
+        </svg>
+      </button>
+
+      <dialog ref={menu} aria-label="Menu" className="menu md:hidden">
+        <div className="edge flex items-center justify-between pt-[max(26px,env(safe-area-inset-top))]">
+          <span className="text-[18px] font-[650] tracking-[-0.01em]">hevy2garmin</span>
+          <button type="button" aria-label="Close the menu" onClick={close} className="-m-3 cursor-pointer p-3">
+            <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true">
+              <path d="M4 2l16 16M20 2L4 18" stroke="currentColor" strokeWidth="2.5" />
+            </svg>
+          </button>
+        </div>
+        <nav aria-label="Pages" className="edge mt-10 flex flex-col">
+          {PAGES.map((page) => (
+            <IntentLink
+              key={page.href}
+              href={page.href}
+              onClick={close}
+              aria-current={isActive(page) ? "page" : undefined}
+              className={`py-3 text-[32px] leading-tight tracking-[-0.03em] ${isActive(page) ? "font-[750]" : "font-[450]"}`}
+            >
+              {page.label}
+            </IntentLink>
+          ))}
+          {authEnabled && (
+            <button type="button" onClick={logout} disabled={loggingOut} className="mt-8 cursor-pointer self-start py-3 underline underline-offset-4 disabled:opacity-55">
+              {loggingOut ? "Logging out…" : "Log out"}
+            </button>
+          )}
+        </nav>
+      </dialog>
+    </header>
   );
 }

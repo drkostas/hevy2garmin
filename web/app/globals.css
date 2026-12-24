@@ -1,8 +1,380 @@
 @import "tailwindcss";
-/* The canonical ecosystem design system, shared with soma + the standalone UIs.
-   Direct relative paths — Tailwind v4's CSS @import doesn't resolve the package's
-   exports subpath. base.css = tokens + element foundation; components.css =
-   typography scale + glass surfaces + border-glow. */
+/* The size of the reset and of the tokens other ecosystem pages use comes from soma-style. The
+   colours below replace its own. */
 @import "../node_modules/soma-style/css/base.css";
-@import "../node_modules/soma-style/css/components.css";
-@source "../node_modules/soma-style/dist";
+
+/*
+ * Two blues, which change places when the device is dark.
+ *
+ * By day the page is sky blue and the mountains are night blue. By night the page is night blue and
+ * the mountains are sky blue. Yellow marks what to look at first and red marks trouble, and nothing
+ * else on a page has a colour. The part under the mountains, the floor, is dark at both times, so
+ * text on it is always light.
+ */
+:root {
+  color-scheme: light;
+  --sky: #35b0f5;
+  --ink: #081038;
+  --m1: #16226e;
+  --m2: #24349a;
+  --m3: #0d164c;
+  --floor: #0b1240;
+  --floor-2: #141d5c;
+  --line: #2b3a8f;
+  --on: #eaf4ff;
+  --on-soft: #b4c6ec;
+  --next: #ffffff;
+  --snow: #ffffff;
+  --hot: #ffd23f;
+  --hot-2: #ffe07a;
+  --hot-3: #edb917;
+  --red: #d9281e;
+  --red-2: #ee4b3c;
+  --red-3: #ae1a12;
+  --alarm: #ff8b7a;
+  --cabin: #081038;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --sky: #121b5c;
+    --ink: #eaf4ff;
+    --m1: #35b0f5;
+    --m2: #66c7fb;
+    --m3: #1e8ed2;
+    --floor: #080d33;
+    --floor-2: #111a50;
+    --line: #2a3a94;
+    --next: #8fa6ff;
+    --red: #ff5a47;
+    --red-2: #ff7e6e;
+    --red-3: #db3a28;
+  }
+}
+
+@theme inline {
+  --color-sky: var(--sky);
+  --color-ink: var(--ink);
+  --color-floor: var(--floor);
+  --color-line: var(--line);
+  --color-on: var(--on);
+  --color-soft: var(--on-soft);
+  --color-hot: var(--hot);
+  --color-alarm: var(--alarm);
+  --color-next: var(--next);
+  --color-red: var(--red);
+  --color-cabin: var(--cabin);
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+
+  /* The names of soma-style on the same colours, for parts that still use them. */
+  --color-base: var(--floor);
+  --color-surface: var(--floor);
+  --color-surface-elevated: var(--floor);
+  --color-surface-hover: var(--floor-2);
+  --color-surface-active: var(--floor-2);
+  --color-border: var(--line);
+  --color-border-subtle: var(--line);
+  --color-text: var(--on);
+  --color-text-secondary: var(--on-soft);
+  --color-text-muted: var(--on-soft);
+  --color-text-faint: var(--on-soft);
+  --color-teal: var(--hot);
+  --color-warm: var(--hot);
+  --color-success: var(--on);
+  --color-danger: var(--alarm);
+}
+
+html {
+  background: var(--sky);
+}
+body {
+  background: var(--sky);
+  color: var(--ink);
+  font-family: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.45;
+  font-feature-settings: normal;
+}
+h1,
+h2,
+h3 {
+  font-weight: 650;
+  text-wrap: balance;
+}
+:focus-visible {
+  outline: 3px solid var(--hot);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* One page is the sky with the picture, and the floor with everything you can read and do. */
+.scene {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+.sky {
+  position: relative;
+  background: var(--sky);
+  color: var(--ink);
+}
+.floor {
+  flex: 1;
+  background: var(--floor);
+  color: var(--on);
+  color-scheme: dark;
+}
+.edge {
+  padding-inline: max(24px, env(safe-area-inset-left));
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px 40px;
+  padding-top: 24px;
+  padding-bottom: 28px;
+}
+.title {
+  font-size: clamp(30px, 3.4vw, 48px);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+.under {
+  margin-top: 8px;
+  max-width: 62ch;
+  font-size: clamp(17px, 1.25vw, 18px);
+}
+.part {
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+.big {
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 768px) {
+  .edge {
+    padding-inline: 64px;
+  }
+  .head {
+    padding-top: 36px;
+  }
+}
+
+/* Buttons. `btn` is the one thing to press first, `ghost` is every other one. They take the colours
+   of the ground they stand on. */
+.btn,
+.ghost {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  padding: 8px 20px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+.btn {
+  background: var(--ink);
+  color: var(--sky);
+}
+.ghost {
+  border-color: currentColor;
+}
+.floor .btn {
+  background: var(--on);
+  color: var(--floor);
+}
+.floor .btn.alarm {
+  background: var(--alarm);
+}
+.floor .ghost.alarm {
+  color: var(--alarm);
+}
+.btn:hover,
+.ghost:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.btn:disabled,
+.ghost:disabled {
+  cursor: default;
+  opacity: 0.55;
+  text-decoration: none;
+}
+.small {
+  min-height: 40px;
+  padding: 6px 14px;
+  font-size: 16px;
+}
+.link {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+.link:hover {
+  text-decoration-thickness: 3px;
+}
+
+/* Fields, always on the floor. */
+.field {
+  min-height: 46px;
+  width: 100%;
+  border-radius: 10px;
+  border: 2px solid var(--line);
+  background: var(--floor-2);
+  padding: 8px 14px;
+  font-size: 17px;
+  color: var(--on);
+}
+.field::placeholder {
+  color: var(--on-soft);
+  opacity: 1;
+}
+.field:focus {
+  border-color: var(--hot);
+  outline: none;
+}
+.on-sky {
+  border-color: var(--ink);
+  background: transparent;
+  color: var(--ink);
+}
+.on-sky::placeholder {
+  color: var(--ink);
+}
+/* Three routines beside each other. The sky ends where their outlines stand on the floor. */
+@media (min-width: 768px) {
+  .routine-row {
+    background: linear-gradient(var(--sky) 236px, var(--floor) 236px);
+  }
+}
+.rows > * + * {
+  border-top: 1.5px solid var(--line);
+}
+.switch {
+  position: relative;
+  display: inline-block;
+  height: 28px;
+  width: 50px;
+  flex: none;
+  border-radius: 14px;
+  background: var(--line);
+  cursor: pointer;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: #fff;
+}
+.switch[aria-pressed="true"],
+.switch[aria-checked="true"],
+.switch[data-on="true"] {
+  background: var(--hot);
+}
+.switch[aria-pressed="true"]::after,
+.switch[aria-checked="true"]::after,
+.switch[data-on="true"]::after {
+  left: 26px;
+  background: var(--cabin);
+}
+.switch:disabled {
+  opacity: 0.55;
+}
+
+/* The box that opens over a page. On a phone it stands at the bottom of the screen. */
+.sheet {
+  margin: auto;
+  width: min(620px, 100vw);
+  max-width: none;
+  max-height: 86dvh;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 14px;
+  background: var(--floor);
+  padding: 32px;
+  color: var(--on);
+  color-scheme: dark;
+}
+.sheet::backdrop {
+  background: color-mix(in srgb, var(--cabin) 62%, transparent);
+}
+@media (max-width: 767px) {
+  .sheet {
+    margin: auto 0 0;
+    border-radius: 14px 14px 0 0;
+    padding: 28px 24px calc(28px + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet[open] {
+    animation: rise 0.18s ease-out;
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(18px);
+    }
+  }
+}
+
+/* The menu of a phone, which covers the whole screen. */
+.menu {
+  margin: 0;
+  height: 100dvh;
+  max-height: none;
+  width: 100vw;
+  max-width: none;
+  border: 0;
+  background: var(--sky);
+  color: var(--ink);
+}
+
+/* The one thing to press first. On a phone it stays at the bottom of the screen. */
+@media (max-width: 767px) {
+  .scene:has(.first) .floor {
+    padding-bottom: calc(100px + env(safe-area-inset-bottom));
+  }
+  .first {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    display: flex;
+    background: var(--floor);
+    padding: 10px 24px calc(18px + env(safe-area-inset-bottom));
+    color: var(--on);
+  }
+  .first > .btn {
+    flex: 1;
+    background: var(--on);
+    color: var(--floor);
+  }
+}
+
+input[type="range"] {
+  background: var(--line);
+}
+input[type="range"]::-webkit-slider-thumb {
+  background: var(--hot);
+  border-color: var(--floor);
+}
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+}

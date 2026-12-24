@@ -1,153 +1,71 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import { categoryName } from "@/lib/garmin-categories";
 
-interface Entry {
+interface Named {
   name: string;
   category: number;
   subcategory: number;
-  source: "custom" | "built-in";
 }
 
+const FIRST = 24;
+
 /**
- * The full exercise-mapping table — ports the Python mappings table: every
- * built-in AND custom mapping (a custom entry overrides the built-in for the
- * same Hevy name and is marked "custom"), a live search filter, and rows that
- * expand to a detail panel. Replaces the previous 12-row built-in sample.
+ * Every exercise with its name on Garmin: the ones that come with hevy2garmin, and the user's own,
+ * which count more. A press on "Change" fills the form above.
  */
-export function MappingsTable({
-  builtin,
-  custom,
-}: {
-  builtin: Array<{ name: string; category: number; subcategory: number }>;
-  custom: Array<{ name: string; category: number; subcategory: number }>;
-}) {
+export function MappingsTable({ builtin, custom }: { builtin: Named[]; custom: Named[] }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
 
-  function override(e: Entry) {
-    router.replace(
-      `/mappings?edit=${encodeURIComponent(e.name)}&cat=${e.category}&sub=${e.subcategory}`,
-    );
-    if (typeof document !== "undefined") {
-      document.getElementById("mapping-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-  }
-
-  const entries = useMemo<Entry[]>(() => {
-    const byName = new Map<string, Entry>();
-    for (const b of builtin) byName.set(b.name, { ...b, source: "built-in" });
-    for (const c of custom) byName.set(c.name, { ...c, source: "custom" }); // custom overrides
-    return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
+  const entries = useMemo(() => {
+    const byName = new Map<string, Named & { own: boolean }>();
+    for (const b of builtin) byName.set(b.name, { ...b, own: false });
+    for (const c of custom) byName.set(c.name, { ...c, own: true });
+    return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [builtin, custom]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return entries;
-    return entries.filter(
-      (e) => e.name.toLowerCase().includes(q) || categoryName(e.category).toLowerCase().includes(q),
-    );
-  }, [entries, query]);
+  const q = query.trim().toLowerCase();
+  const found = q ? entries.filter((e) => e.name.toLowerCase().includes(q) || categoryName(e.category).toLowerCase().includes(q)) : entries;
+  const shown = all || q ? found : found.slice(0, FIRST);
+
+  function change(e: Named) {
+    router.replace(`/mappings?edit=${encodeURIComponent(e.name)}&cat=${e.category}&sub=${e.subcategory}`, { scroll: false });
+    document.getElementById("mapping-form")?.scrollIntoView({ block: "center" });
+  }
 
   return (
-    <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search exercises…"
-          aria-label="Search exercises"
-          className="w-full max-w-xs rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text focus:border-teal focus:outline-none"
-        />
-        <span className="text-xs text-text-muted tabular-nums">
-          {filtered.length} of {entries.length}
+    <div className="max-w-[1000px]">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search an exercise" aria-label="Search an exercise" className="field max-w-[420px]" />
+        <span className="tabular-nums text-soft" role="status">
+          {q ? `${found.length} of ${entries.length}` : `${entries.length} exercises`}
         </span>
       </div>
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface-elevated">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-text-muted">
-              <th className="px-4 py-2 font-medium">Hevy exercise</th>
-              <th className="px-4 py-2 font-medium">Garmin category</th>
-              <th className="px-4 py-2 text-right font-medium">Cat</th>
-              <th className="px-4 py-2 text-right font-medium">Sub</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-sm text-text-muted">
-                  No exercises match “{query}”.
-                </td>
-              </tr>
-            ) : (
-              filtered.map((e) => {
-                const isOpen = open === e.name;
-                return (
-                  <Fragment key={e.name}>
-                    <tr
-                      onClick={() => setOpen(isOpen ? null : e.name)}
-                      className="cursor-pointer hover:bg-surface-active/40"
-                    >
-                      <td className="px-4 py-2 font-medium text-text">
-                        {e.name}
-                        {e.source === "custom" && (
-                          <span className="ml-2 rounded-full bg-teal/15 px-1.5 py-0.5 text-[10px] font-medium text-teal">
-                            custom
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2 text-text-secondary">{categoryName(e.category)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums text-text-muted">{e.category}</td>
-                      <td className="px-4 py-2 text-right tabular-nums text-text-muted">{e.subcategory}</td>
-                    </tr>
-                    {isOpen && (
-                      <tr className="bg-surface/60">
-                        <td colSpan={4} className="px-4 py-3">
-                          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:grid-cols-4">
-                            <div>
-                              <dt className="text-text-muted">Hevy name</dt>
-                              <dd className="text-text">{e.name}</dd>
-                            </div>
-                            <div>
-                              <dt className="text-text-muted">FIT category</dt>
-                              <dd className="text-text">{categoryName(e.category)} ({e.category})</dd>
-                            </div>
-                            <div>
-                              <dt className="text-text-muted">FIT sub-category</dt>
-                              <dd className="text-text">{e.subcategory}</dd>
-                            </div>
-                            <div>
-                              <dt className="text-text-muted">Source</dt>
-                              <dd className="text-text">{e.source === "custom" ? "Custom" : "Built-in"}</dd>
-                            </div>
-                          </dl>
-                          <p className="mt-2 text-xs text-text-muted">
-                            {e.source === "custom"
-                              ? "This custom mapping overrides the built-in map for this exact Hevy exercise name."
-                              : "Built-in mapping. Add a custom mapping above to override it."}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => override(e)}
-                            className="mt-2 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-teal transition-colors hover:bg-surface-active"
-                          >
-                            {e.source === "custom" ? "Edit" : "Override"}
-                          </button>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+      <ul className="rows">
+        {shown.map((e) => (
+          <li key={e.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 py-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_auto]">
+            <span className="min-w-0 font-[600]">{e.name}</span>
+            <span className="text-soft max-md:col-start-1">
+              {categoryName(e.category)}
+              {e.subcategory ? `, number ${e.subcategory}` : ""}
+              {e.own && <span className="font-[650] text-hot">, chosen by you</span>}
+            </span>
+            <button type="button" onClick={() => change(e)} aria-label={`Change the name of ${e.name}`} className="link min-h-[40px] max-md:col-start-2 max-md:row-span-2 max-md:row-start-1">
+              Change
+            </button>
+          </li>
+        ))}
+        {found.length === 0 && <li className="py-3 text-soft">No exercise has these letters in its name.</li>}
+      </ul>
+      {shown.length < found.length && (
+        <button type="button" onClick={() => setAll(true)} className="ghost mt-5">
+          Show all {found.length}
+        </button>
+      )}
     </div>
   );
 }

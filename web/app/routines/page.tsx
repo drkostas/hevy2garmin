@@ -1,217 +1,113 @@
+import { connection } from "next/server";
+import { DatabaseDownPage } from "@/components/database-down";
+import { RoutineBoard, type BoardRoutine } from "@/components/routine-board";
 import { getDb } from "@/lib/db";
 import { demoMode } from "@/lib/demo";
 import { demoRoutines } from "@/lib/demo-data";
-import { HevyRoutinesList } from "@/components/hevy-routines-list";
-import { RoutineSchedules } from "@/components/routine-schedules";
-import { RoutineRemove } from "@/components/routine-remove";
-
+import { demoSets } from "@/lib/demo-sets";
 import { formatWhen, loadDisplayZone } from "@/lib/display-time";
-import { connection } from "next/server";
+import { dayIn, drawnExercises, setsOf } from "@/lib/drawn-workouts";
+import { ifNoTable } from "@/lib/missing-table";
+import type { KeptExercise } from "@/lib/workout-sets";
 
 // Self-hosted, this reads Postgres per request and renders dynamically. The public
 // demo has no database and serves fixed sample data, so it prerenders as a static
 // page. The connection() call in the component forces the dynamic render off the
 // demo; leaving it out in demo mode lets the page be prerendered at build.
 
-interface RoutineRow {
-  hevy_routine_id: string;
-  title: string;
-  status: string;
-  garmin_workout_id: string | null;
-  scheduled_date: string | null;
-  synced_at: string | null;
-  schedules: Array<{ scheduleId: string; date: string }>;
-  schedule_count: number;
-}
-
 interface RoutinesData {
-  dbConfigured: boolean;
-  total: number;
-  scheduled: number;
-  rows: RoutineRow[];
-  /** The zone saved in the profile, for the times on this page (#882). */
-  timeZone?: string;
+  state: "ok" | "no-database" | "down";
+  today: string;
+  sent: BoardRoutine[];
 }
 
-const EMPTY: RoutinesData = { dbConfigured: false, total: 0, scheduled: 0, rows: [] };
 const LIMIT = 100;
 
+interface SentRow {
+  hevy_routine_id: string;
+  title: string | null;
+  status: string;
+  garmin_workout_id: string | null;
+  synced_at: string | null;
+}
+interface DayRow {
+  hevy_routine_id: string;
+  schedule_id: string;
+  scheduled_date: string | null;
+}
+interface DoneRow {
+  routine_id: string;
+  exercises: KeptExercise[] | null;
+}
+
 async function loadRoutines(): Promise<RoutinesData> {
-  if (demoMode()) return demoRoutines();
+  if (demoMode()) {
+    return {
+      state: "ok",
+      today: dayIn(new Date(), undefined),
+      sent: demoRoutines().rows.map((r) => {
+        const exercises = demoSets(r.title);
+        return { id: r.hevy_routine_id, title: r.title, status: r.status, garminId: r.garmin_workout_id, sent: formatWhen(r.synced_at, undefined), entries: r.schedules, sets: setsOf({ exercises }), exercises: exercises.length };
+      }),
+    };
+  }
 
   let sql: ReturnType<typeof getDb>;
   try {
     sql = getDb();
   } catch {
-    return EMPTY;
+    return { state: "no-database", today: dayIn(new Date(), undefined), sent: [] };
   }
 
-  const [rows, scheduleEntries, timeZone] = await Promise.all([
-    sql`
-      SELECT hevy_routine_id, title, COALESCE(status, 'success') AS status,
-             garmin_workout_id, scheduled_date, synced_at
-      FROM synced_routines
-      ORDER BY synced_at DESC NULLS LAST
-      LIMIT ${LIMIT}
-    `.catch(
-      () =>
-        [] as Array<{
-          hevy_routine_id: string;
-          title: string | null;
-          status: string;
-          garmin_workout_id: string | null;
-          scheduled_date: string | null;
-          synced_at: string | null;
-        }>,
-    ),
-    sql`
-      SELECT hevy_routine_id, schedule_id, scheduled_date
-      FROM routine_schedules
-      ORDER BY scheduled_date ASC
-    `.catch(
-      () => [] as Array<{ hevy_routine_id: string; schedule_id: string; scheduled_date: string | null }>,
-    ),
-    loadDisplayZone(sql),
-  ]);
-
-  const schedules = new Map<string, Array<{ scheduleId: string; date: string }>>();
-  for (const e of scheduleEntries) {
-    const list = schedules.get(e.hevy_routine_id) ?? [];
-    list.push({ scheduleId: String(e.schedule_id), date: e.scheduled_date ?? "" });
-    schedules.set(e.hevy_routine_id, list);
+  try {
+    const [rows, days, timeZone, done] = await Promise.all([
+      sql`
+        SELECT hevy_routine_id, title, COALESCE(status, 'success') AS status, garmin_workout_id, synced_at
+        FROM synced_routines
+        ORDER BY synced_at DESC NULLS LAST
+        LIMIT ${LIMIT}
+      `.catch(ifNoTable([] as SentRow[])) as Promise<SentRow[]>,
+      sql`
+        SELECT hevy_routine_id, schedule_id, scheduled_date::text AS scheduled_date
+        FROM routine_schedules
+        ORDER BY scheduled_date ASC
+      `.catch(ifNoTable([] as DayRow[])) as Promise<DayRow[]>,
+      loadDisplayZone(sql),
+      // The sets of the last workout that was done with a routine, until Hevy's own plan is read.
+      sql`
+        SELECT DISTINCT ON (routine_id) routine_id, exercises
+        FROM hevy_workouts
+        WHERE routine_id IS NOT NULL AND deleted_in_hevy_at IS NULL
+        ORDER BY routine_id, start_time DESC NULLS LAST
+      `.catch(ifNoTable([] as DoneRow[])) as Promise<DoneRow[]>,
+    ]);
+    const drawn = new Map(done.map((d) => [d.routine_id, drawnExercises(d.exercises)]));
+    return {
+      state: "ok",
+      today: dayIn(new Date(), timeZone),
+      sent: rows.map((r) => {
+        const exercises = drawn.get(r.hevy_routine_id) ?? [];
+        return {
+          id: r.hevy_routine_id,
+          title: r.title ?? "",
+          status: r.status,
+          garminId: r.garmin_workout_id ?? null,
+          sent: r.synced_at ? formatWhen(r.synced_at, timeZone) : null,
+          entries: days.filter((d) => d.hevy_routine_id === r.hevy_routine_id).map((d) => ({ scheduleId: String(d.schedule_id), date: d.scheduled_date ?? "" })),
+          sets: setsOf({ exercises }),
+          exercises: exercises.length || null,
+        };
+      }),
+    };
+  } catch (error) {
+    console.error("[loadRoutines] the database did not answer:", (error as Error)?.message ?? error);
+    return { state: "down", today: dayIn(new Date(), undefined), sent: [] };
   }
-
-  const mapped: RoutineRow[] = rows.map((r) => ({
-    hevy_routine_id: r.hevy_routine_id,
-    title: r.title ?? "",
-    status: r.status,
-    garmin_workout_id: r.garmin_workout_id ?? null,
-    scheduled_date: r.scheduled_date ?? null,
-    synced_at: r.synced_at ?? null,
-    schedules: schedules.get(r.hevy_routine_id) ?? [],
-    schedule_count: (schedules.get(r.hevy_routine_id) ?? []).length,
-  }));
-
-  return {
-    dbConfigured: true,
-    total: mapped.length,
-    scheduled: mapped.filter((r) => r.schedule_count > 0).length,
-    rows: mapped,
-    timeZone,
-  };
-}
-
-
-function StatusPill({ status }: { status: string }) {
-  const map: Record<string, { cls: string; label: string }> = {
-    success: { cls: "bg-success/15 text-success", label: "Synced" },
-    failed: { cls: "bg-danger/15 text-danger", label: "Failed" },
-    skipped: { cls: "bg-surface-active text-text-muted", label: "Skipped" },
-  };
-  const s = map[status] ?? { cls: "bg-surface-active text-text-secondary", label: status };
-  return (
-    <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${s.cls}`}>
-      {s.label}
-    </span>
-  );
-}
-
-function StatCard({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-xl border border-border bg-surface-elevated p-4">
-      <div className="text-2xl font-bold tabular-nums text-text">{value}</div>
-      <div className="mt-0.5 text-xs text-text-muted">{label}</div>
-    </div>
-  );
 }
 
 export default async function RoutinesPage() {
   if (!demoMode()) await connection();
-  const data = await loadRoutines();
-
-  return (
-    <main className="mx-auto max-w-5xl px-4 py-8 md:px-6">
-      <header className="mb-4">
-        <h1 className="text-2xl font-bold text-text">Routines</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          Hevy routines synced to Garmin as planned workouts.
-        </p>
-      </header>
-
-      <div className="mb-6 rounded-lg border border-border bg-surface p-4 text-sm text-text-muted">
-        Sync a Hevy routine to Garmin as a planned workout and add it to a
-        calendar date. Synced routines are listed below.
-      </div>
-
-      {data.dbConfigured && (
-        <HevyRoutinesList
-          syncedIds={data.rows.filter((r) => r.status !== "missing_on_garmin").map((r) => r.hevy_routine_id)}
-        />
-      )}
-
-      {!data.dbConfigured && (
-        <div className="mb-6 rounded-lg border border-warm/40 bg-warm/10 p-4 text-sm text-warm">
-          No database is configured (DATABASE_URL is unset). Showing empty state.
-        </div>
-      )}
-
-      <div className="mb-6 grid grid-cols-2 gap-4">
-        <StatCard label="Synced routines" value={data.total} />
-        <StatCard label="With a schedule" value={data.scheduled} />
-      </div>
-
-      {data.rows.length === 0 ? (
-        <div className="rounded-lg border border-border bg-surface p-8 text-center">
-          <p className="text-sm font-medium text-text-secondary">
-            No routines synced yet.
-          </p>
-          <p className="mt-1 text-xs text-text-muted">
-            Routine → Garmin planned-workout sync runs from the pipeline; synced
-            routines will appear here.
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface-elevated">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-text-muted">
-                <th className="px-4 py-2 font-medium">Routine</th>
-                <th className="px-4 py-2 font-medium">Status</th>
-                <th className="px-4 py-2 font-medium">Garmin workout</th>
-                <th className="px-4 py-2 font-medium">Scheduled</th>
-                <th className="px-4 py-2 font-medium">Synced</th>
-                {/* Labelled for screen readers without an sr-only span: that is absolutely
-                    positioned, escapes the table's scroll box and widened the whole page. */}
-                <th className="px-4 py-2 font-medium" aria-label="Remove" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {data.rows.map((r) => (
-                <tr key={r.hevy_routine_id}>
-                  <td className="px-4 py-2 font-medium text-text">
-                    {r.title || "Untitled routine"}
-                  </td>
-                  <td className="px-4 py-2">
-                    <StatusPill status={r.status} />
-                  </td>
-                  <td className="px-4 py-2 tabular-nums text-text-secondary">
-                    {r.garmin_workout_id || "—"}
-                  </td>
-                  <td className="px-4 py-2">
-                    <RoutineSchedules hevyRoutineId={r.hevy_routine_id} entries={r.schedules} />
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-2 tabular-nums text-text-muted">
-                    {formatWhen(r.synced_at, data.timeZone)}
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <RoutineRemove hevyRoutineId={r.hevy_routine_id} title={r.title || "this routine"} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </main>
-  );
+  const { state, today, sent } = await loadRoutines();
+  if (state === "down") return <DatabaseDownPage title="Routines" />;
+  return <RoutineBoard sent={sent} today={today} configured={state === "ok"} />;
 }
