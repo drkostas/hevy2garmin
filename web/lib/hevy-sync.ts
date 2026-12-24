@@ -1,7 +1,8 @@
 /**
  * Hevy READ wrappers — the SAFE half of the sync engine.
  *
- * This module ONLY reads from the Hevy API (workout count + full workout list).
+ * This module ONLY reads from the Hevy API (workout count + full workout list), and
+ * keeps the sets of what it read in the app's own database (./workout-sets).
  * It never writes to Hevy, never touches Garmin, and never uploads a FIT. The
  * upload half of the pipeline (generateFit / uploadFit / rename / delete) lives
  * elsewhere and is deliberately excluded here — a bad Garmin upload creates a
@@ -16,6 +17,7 @@
  */
 import { HevyClient, HevyAuthError } from "hevy2garmin";
 import { getDb } from "./db";
+import { rememberList } from "./workout-sets";
 
 /** Read the stored Hevy API key from platform_credentials (platform='hevy'). */
 async function keyFromDb(): Promise<string | null> {
@@ -94,10 +96,23 @@ export async function fetchAllWorkouts(
 ): Promise<HevyWorkout[]> {
   const client = await getHevyClient(key);
   const stopBefore = options.stopBefore ?? null;
-  if (!stopBefore) {
-    return withKeyStatus(async () => (await client.getAllWorkouts()) as HevyWorkout[]);
+  const readSince = new Date();
+  const workouts = await withKeyStatus(async () =>
+    stopBefore ? fetchUntil(client, stopBefore) : ((await client.getAllWorkouts()) as HevyWorkout[]),
+  );
+  await keepSets(workouts, { readSince, wholeHistory: !stopBefore });
+  return workouts;
+}
+
+/** Keep the sets of what was just read (#918). Best-effort: without a database there is nowhere to keep them. */
+async function keepSets(workouts: HevyWorkout[], read: { readSince: Date; wholeHistory: boolean }): Promise<void> {
+  let sql: ReturnType<typeof getDb>;
+  try {
+    sql = getDb();
+  } catch {
+    return;
   }
-  return withKeyStatus(() => fetchUntil(client, stopBefore));
+  await rememberList(sql, workouts, read);
 }
 
 /** Pages Hevy newest-first and stops at the first page entirely before `stopBefore`. */
@@ -153,7 +168,7 @@ export function pageIsBefore(batch: readonly HevyWorkout[], stopBefore: Date): b
  * noticed, which is the same silent failure in the other direction. This status
  * clears itself on the next successful call.
  */
-async function withKeyStatus<T>(run: () => Promise<T>): Promise<T> {
+export async function withKeyStatus<T>(run: () => Promise<T>): Promise<T> {
   try {
     const out = await run();
     await setHevyKeyStatus("active");

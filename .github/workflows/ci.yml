@@ -361,12 +361,12 @@ jobs:
             exit 1
           fi
 
-      - name: The web app created the ten tables itself
+      - name: The web app created the eleven tables itself
         run: |
-          for t in synced_workouts sync_log hr_cache pending_uploads platform_credentials custom_mappings app_cache synced_routines routine_schedules synced_media; do
+          for t in synced_workouts sync_log hr_cache pending_uploads platform_credentials custom_mappings app_cache synced_routines routine_schedules synced_media hevy_workouts; do
             psql "$DATABASE_URL" -tAc "SELECT to_regclass('public.$t')" | grep -qx "$t" || { echo "missing table: $t"; exit 1; }
           done
-          echo "all ten tables present"
+          echo "all eleven tables present"
 
       - name: The write must have persisted, not just returned 200
         run: |
@@ -381,11 +381,11 @@ jobs:
       # has it. Last, so the checks above see the database as the app left it;
       # the tests delete only the rows they wrote. Without TEST_DATABASE_URL
       # they skip, so an unset URL fails here rather than passing silently (#709).
-      # One file at a time: both create the schema, and two concurrent CREATE
+      # One file at a time: each creates the schema, and two concurrent CREATE
       # TABLE IF NOT EXISTS of one table can fail on a fresh database (#237).
       - name: The store's upserts against real Postgres
         working-directory: web
-        run: TEST_DATABASE_URL="${DATABASE_URL:?}" npx vitest run --no-file-parallelism lib/pending-store.db.test.ts lib/workout-photos.db.test.ts
+        run: TEST_DATABASE_URL="${DATABASE_URL:?}" npx vitest run --no-file-parallelism lib/pending-store.db.test.ts lib/workout-photos.db.test.ts lib/workout-sets.db.test.ts
 
       # The pages in a real browser, against rows (#881). The smoke in check-web
       # has no database, so it cannot see a time or a filled table. After the
