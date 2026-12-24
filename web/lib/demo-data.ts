@@ -434,6 +434,7 @@ export interface DemoSetup {
   hevy: DemoConnection;
   garmin: DemoConnection;
   timezone: string | null;
+  byItself: boolean;
 }
 
 export function demoSetup(): DemoSetup {
@@ -443,5 +444,6 @@ export function demoSetup(): DemoSetup {
     hevy: { connected: true, connectedAt: at.ago(CONNECTED_OFFSET_DAYS) },
     garmin: { connected: true, connectedAt: at.ago(CONNECTED_OFFSET_DAYS) },
     timezone: null,
+    byItself: false,
   };
 }

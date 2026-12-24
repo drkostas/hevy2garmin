@@ -28,7 +28,7 @@ export function startWords(data: StartFacts): { title: string; under: string } {
   }
   if (!data.hevyConnected || !data.garminConnected) {
     const missing = !data.hevyConnected && !data.garminConnected ? "Hevy and Garmin are" : data.hevyConnected ? "Garmin is" : "Hevy is";
-    return { title: data.workouts.length ? "Your workouts" : "No workouts yet", under: `${missing} not connected. After that every workout goes from Hevy to Garmin by itself.` };
+    return { title: data.workouts.length ? "Your workouts" : "No workouts yet", under: `${missing} not connected. After that your workouts go from Hevy to Garmin.` };
   }
   if (data.waiting > 0) {
     return {

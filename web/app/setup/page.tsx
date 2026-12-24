@@ -13,6 +13,7 @@ import { demoMode } from "@/lib/demo";
 import { demoSetup } from "@/lib/demo-data";
 import { directGarminLogin } from "@/lib/direct-login-flag";
 import { displayZone, formatWhen } from "@/lib/display-time";
+import { loadSyncPlan } from "@/lib/look/page-data";
 
 // Self-hosted, this reads Postgres per request and renders dynamically. The public
 // demo has no database and serves fixed sample data, so it prerenders as a static
@@ -25,10 +26,12 @@ interface SetupData {
   garmin: Connection;
   /** user_profile.timezone, or null when nothing has been chosen yet (#639). */
   timezone: string | null;
+  /** Whether something starts a sync without a press: the schedule of the settings, or the server's own. */
+  byItself: boolean;
 }
 
 const NONE: Connection = { connected: false, connectedAt: null };
-const EMPTY: SetupData = { dbConfigured: false, hevy: NONE, garmin: NONE, timezone: null };
+const EMPTY: SetupData = { dbConfigured: false, hevy: NONE, garmin: NONE, timezone: null, byItself: false };
 
 async function loadSetup(): Promise<SetupData> {
   if (demoMode()) return demoSetup();
@@ -38,19 +41,20 @@ async function loadSetup(): Promise<SetupData> {
   } catch {
     return EMPTY;
   }
-  const [hevy, garmin, profile] = await Promise.all([
+  const [hevy, garmin, profile, plan] = await Promise.all([
     loadHevyConnection(sql),
     loadGarminConnection(sql),
     sql`SELECT value FROM app_cache WHERE key = 'user_profile' LIMIT 1`.catch(
       () => [] as Array<{ value: unknown }>,
     ),
+    loadSyncPlan(sql),
   ]);
   const raw = profile[0]?.value;
   const tz =
     raw && typeof raw === "object" && typeof (raw as { timezone?: unknown }).timezone === "string"
       ? ((raw as { timezone: string }).timezone.trim() || null)
       : null;
-  return { dbConfigured: true, hevy, garmin, timezone: tz };
+  return { dbConfigured: true, hevy, garmin, timezone: tz, byItself: plan.enabled || plan.serverSchedule !== null };
 }
 
 /* A production deploy with no password: the proxy serves only this page and the login page
@@ -76,11 +80,15 @@ function SetPasswordFirst() {
   );
 }
 
-function titleOf(hevy: boolean, garmin: boolean): { title: string; under: string } {
-  if (hevy && garmin) return { title: "Both apps are connected", under: "Every workout travels by itself now" };
-  if (hevy) return { title: "Now connect Garmin", under: "Then every workout travels from Hevy to Garmin by itself" };
-  if (garmin) return { title: "Now connect Hevy", under: "Then every workout travels from Hevy to Garmin by itself" };
-  return { title: "Connect two apps", under: "Then every workout travels from Hevy to Garmin by itself" };
+function titleOf(hevy: boolean, garmin: boolean, byItself: boolean): { title: string; under: string } {
+  if (hevy && garmin)
+    return {
+      title: "Both apps are connected",
+      under: byItself ? "Every workout travels by itself now" : "Press Sync now on the start page to send your workouts, or let them travel by themselves in the settings",
+    };
+  if (hevy) return { title: "Now connect Garmin", under: "Then your workouts travel from Hevy to Garmin" };
+  if (garmin) return { title: "Now connect Hevy", under: "Then your workouts travel from Hevy to Garmin" };
+  return { title: "Connect two apps", under: "Then your workouts travel from Hevy to Garmin" };
 }
 
 function Side({ title, under, className = "", children }: { title: string; under: React.ReactNode; className?: string; children: React.ReactNode }) {
@@ -108,7 +116,7 @@ export default async function SetupPage() {
 
   return (
     <Scene
-      {...titleOf(hevy, garmin)}
+      {...titleOf(hevy, garmin, data.byItself)}
       action={
         hevy &&
         garmin && (
