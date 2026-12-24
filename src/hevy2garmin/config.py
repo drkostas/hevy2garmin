@@ -44,6 +44,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "hr_fusion": {
         "enabled": True,
     },
+    # The unit of the weights in the activity description, "kg" or "lb". The web
+    # dashboard saves it. The FIT file and the sets on Garmin stay in kilograms.
+    "display_units": {
+        "weight": "kg",
+    },
     "merge_activity_types": ["strength_training"],
     # What to do when a workout was recorded on a watch. One activity in every
     # case (#159):
@@ -112,7 +117,7 @@ def load_config() -> dict[str, Any]:
                                 config["garmin_password"] = creds["password"]
                     # App settings
                     cur.execute(
-                        "SELECT key, value FROM app_cache WHERE key IN ('user_profile', 'timing', 'hr_fusion', 'merge_settings')"
+                        "SELECT key, value FROM app_cache WHERE key IN ('user_profile', 'timing', 'hr_fusion', 'merge_settings', 'display_units')"
                     )
                     for row in cur.fetchall():
                         val = (
