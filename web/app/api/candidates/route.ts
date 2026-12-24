@@ -11,7 +11,8 @@ export const runtime = "nodejs";
  * GET /api/candidates
  *
  * Returns the unsynced Hevy workouts — everything that would be a sync candidate
- * (dedup layer 1). READ-ONLY: no Garmin call, no upload, no DB write. The
+ * (dedup layer 1). No Garmin call and no upload. The
+ * only write is the copy of the sets that every read of the workout list keeps (#918). The
  * workouts page uses it to show a "to sync" list with a per-workout Sync button.
  */
 export async function GET() {
