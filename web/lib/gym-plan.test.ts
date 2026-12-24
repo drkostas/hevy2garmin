@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { isReason, refreshLog, type GymLog } from "./gym-plan";
+import { HevyClient } from "hevy2garmin";
+import { isReason, problemOf, refreshLog, type GymLog } from "./gym-plan";
 
 const now = new Date("2026-03-20T10:00:00Z");
 const workout = (id: string, date: string, reps = 10) => ({ id, title: "Invented", start_time: `${date}T18:00:00Z`, end_time: `${date}T18:45:00Z`, exercises: [{ title: "Bench Press (Barbell)", notes: "private", sets: [{ type: "normal", weight_kg: 50, reps, rpe: 8 }] }] });
@@ -35,4 +36,10 @@ it("reads everything again when Hevy has more changes than were read", async () 
 
 it("knows the three reasons and nothing else", () => {
   expect(["busy", "missing", "disliked", "toString", "", null].map(isReason)).toEqual([true, true, true, false, false, false]);
+});
+
+it("tells a refused key from no answer, and never repeats the error's own text", async () => {
+  const answers = (status: number) => new HevyClient("invented-key", undefined, { fetchImpl: async () => new Response("{}", { status }), retryBackoffMs: 0 } as never).getWorkouts(1, 10).then(() => null, problemOf);
+  expect([await answers(401), await answers(403), await answers(404)]).toEqual(["refused", "refused", "silent"]);
+  for (const e of [new Error("fetch failed"), new TypeError("invented-key is an invalid header value"), "401"]) expect(problemOf(e)).toBe("silent");
 });

@@ -71,7 +71,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         <p className="mt-1 text-sm text-text-secondary">About {today.minutes} minutes with the warm-up and the rests</p>
       </header>
 
-      {view.problem && <Notice>Hevy did not answer, so {view.logAt ? `the weights come from what it had on ${date.format(new Date(view.logAt))}` : "there are no weights yet"}. ({view.problem})</Notice>}
+      {view.problem && <Notice>{view.problem === "refused" ? "Hevy refused the key" : "Hevy did not answer"}, so {view.logAt ? `the weights come from what it had on ${date.format(new Date(view.logAt))}` : "there are no weights yet"}.</Notice>}
 
       <nav aria-label="Minutes" className="mb-4 flex flex-wrap gap-2">
         <IntentLink href={href(asked, undefined)} className={chip(minutes === undefined)}>As planned</IntentLink>
