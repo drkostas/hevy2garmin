@@ -14,7 +14,7 @@ vi.mock("next/server", async (importOriginal) => ({
 
 import WorkoutsPage from "./page";
 
-/** The Workouts page carries resynced_at to its rows (#709). */
+/** The page with all workouts, from the rows of the database. */
 const row = (over: Record<string, unknown> = {}) => ({
   hevy_id: "w1",
   title: "Push",
@@ -34,20 +34,23 @@ const render = async () => renderToStaticMarkup(await WorkoutsPage());
 
 beforeEach(() => withRows([row()]));
 
-describe("Workouts: resynced", () => {
-  it("selects resynced_at and still orders by synced_at", async () => {
+describe("all workouts", () => {
+  it("the newest one is first by the day it began, or by the day it was sent when that is all we know", async () => {
     await render();
-    const select = queries.find((q) => q.includes("FROM synced_workouts"))!;
-    expect(select).toMatch(/resynced_at/);
-    expect(select).toMatch(/ORDER BY synced_at DESC/);
+    const select = queries.find((q) => q.includes("FROM synced_workouts s"))!;
+    expect(select).toMatch(/ORDER BY COALESCE\(h\.start_time, s\.synced_at\) DESC/);
   });
 
-  it("no note on a row that was never resynced", async () => {
-    expect(await render()).not.toMatch(/resynced/);
+  it("a row opens the page of its workout and says that it is on Garmin", async () => {
+    const html = await render();
+    expect(html).toContain('href="/workouts/w1"');
+    expect(html).toContain("on Garmin");
   });
 
-  it("notes the resync on a resynced row", async () => {
-    withRows([row({ resynced_at: new Date("2026-10-09T14:52:00Z") })]);
-    expect(await render()).toMatch(/resynced/);
+  it("a workout that was left out or added by hand says so", async () => {
+    withRows([row({ status: "skipped", garmin_activity_id: null }), row({ hevy_id: "w2", status: "manual" })]);
+    const html = await render();
+    expect(html).toContain("left out");
+    expect(html).toContain("added by you");
   });
 });

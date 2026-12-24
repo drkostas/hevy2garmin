@@ -73,10 +73,6 @@ async function readDeployedCommit(): Promise<string | null> {
   }
 }
 
-const link = "font-medium text-teal underline";
-const button =
-  "rounded-lg bg-teal/20 px-3 py-1.5 text-xs font-medium text-teal transition-colors hover:bg-teal/30 disabled:opacity-60";
-
 export function UpdateBannerView({
   banner,
   phase = "idle",
@@ -91,63 +87,65 @@ export function UpdateBannerView({
   const n = banner.behindBy ?? 0;
   const offerUpdate = banner.canUpdate && (phase === "idle" || phase === "requesting" || phase === "failed");
   return (
-    <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-teal/40 bg-teal/10 p-4">
-      <p className="min-w-0 flex-1 basis-full text-sm text-text sm:basis-60">
+    <section aria-label="Update" className="edge pt-10">
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-y-[1.5px] border-line py-5">
+      <p className="min-w-0 max-w-[70ch] flex-1 basis-full md:basis-60">
         {/* Already in sync, "Update available" and See what's new would contradict the line below. */}
         {phase === "up-to-date" ? null : banner.kind === "behind" ? (
           <>Update available: {n} new {n === 1 ? "change" : "changes"} since your version.</>
         ) : (
           <>
             An update is available. Your fork was made before this project&apos;s history was rewritten, so update it on
-            GitHub: <a href={banner.forkUrl} className={link}>open your fork</a> and follow{" "}
-            <a href={banner.docsUrl} className={link}>the update steps</a>.
+            GitHub: <a href={banner.forkUrl} className="link">open your fork</a> and follow{" "}
+            <a href={banner.docsUrl} className="link">the update steps</a>.
           </>
         )}
         {phase === "started" && (
-          <span className="mt-1 block text-text-secondary" role="status">
+          <span className="mt-1 block text-soft" role="status">
             Updating… your dashboard will reload with the new version in about a minute.
           </span>
         )}
         {phase === "up-to-date" && (
-          <span className="block text-text-secondary" role="status">
+          <span className="block text-soft" role="status">
             Your fork is already up to date (a new deployment may still be on its way).
           </span>
         )}
         {phase === "cannot-merge" && (
-          <span className="mt-1 block text-warm" role="alert">
-            GitHub can&apos;t update your fork automatically. <a href={banner.forkUrl} className={link}>Open your fork</a>{" "}
-            and follow <a href={banner.docsUrl} className={link}>the update steps</a>.
+          <span className="mt-1 block font-[650] text-alarm" role="alert">
+            GitHub can&apos;t update your fork automatically. <a href={banner.forkUrl} className="link">Open your fork</a>{" "}
+            and follow <a href={banner.docsUrl} className="link">the update steps</a>.
           </span>
         )}
         {phase === "token" && (
-          <span className="mt-1 block text-warm" role="alert">
+          <span className="mt-1 block font-[650] text-alarm" role="alert">
             The saved GitHub token can&apos;t sync your fork. It needs the <code>repo</code> scope, and{" "}
             <code>workflow</code> when the update changes <code>.github/workflows/</code>. Replace it in{" "}
-            <a href={withBasePath("/settings")} className={link}>Settings</a>.
+            <a href={withBasePath("/settings")} className="link">Settings</a>.
           </span>
         )}
         {phase === "failed" && (
-          <span className="mt-1 block text-warm" role="alert">
-            The update didn&apos;t start. Try again, or use Sync fork on <a href={banner.forkUrl} className={link}>your fork</a>.
+          <span className="mt-1 block font-[650] text-alarm" role="alert">
+            The update didn&apos;t start. Try again, or use Sync fork on <a href={banner.forkUrl} className="link">your fork</a>.
           </span>
         )}
       </p>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         {offerUpdate && (
-          <button type="button" onClick={onUpdate} disabled={phase === "requesting"} className={button}>
+          <button type="button" onClick={onUpdate} disabled={phase === "requesting"} className="ghost small">
             {phase === "requesting" ? "Updating…" : "Update now"}
           </button>
         )}
         {banner.kind === "behind" && banner.compareUrl && phase !== "up-to-date" && (
-          <a href={banner.compareUrl} className={`text-xs ${link}`}>
+          <a href={banner.compareUrl} className="link">
             See what&apos;s new
           </a>
         )}
-        <button type="button" onClick={onDismiss} className="text-xs font-medium text-text-muted hover:text-text">
+        <button type="button" onClick={onDismiss} className="link">
           Dismiss
         </button>
       </div>
-    </div>
+      </div>
+    </section>
   );
 }
 

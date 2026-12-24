@@ -245,6 +245,41 @@ h3 {
   border-color: var(--hot);
   outline: none;
 }
+/* A value in a row of the settings: it reads as text and is a field. */
+.cell {
+  min-height: 40px;
+  min-width: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 4px 0;
+  font-weight: 650;
+  color: var(--on);
+  text-align: right;
+  text-align-last: right;
+}
+.cell:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.cell::placeholder {
+  color: var(--on-soft);
+  font-weight: 450;
+  opacity: 1;
+}
+.cell:disabled {
+  opacity: 0.55;
+  text-decoration: none;
+}
+.cell option {
+  background: var(--floor);
+}
+input.cell[type="number"] {
+  appearance: textfield;
+}
+input.cell::-webkit-inner-spin-button {
+  display: none;
+}
 .on-sky {
   border-color: var(--ink);
   background: transparent;
@@ -263,6 +298,8 @@ h3 {
   border-top: 1.5px solid var(--line);
 }
 .switch {
+  appearance: none;
+  margin: 0;
   position: relative;
   display: inline-block;
   height: 28px;
@@ -284,12 +321,14 @@ h3 {
 }
 .switch[aria-pressed="true"],
 .switch[aria-checked="true"],
-.switch[data-on="true"] {
+.switch[data-on="true"],
+.switch:checked {
   background: var(--hot);
 }
 .switch[aria-pressed="true"]::after,
 .switch[aria-checked="true"]::after,
-.switch[data-on="true"]::after {
+.switch[data-on="true"]::after,
+.switch:checked::after {
   left: 26px;
   background: var(--cabin);
 }

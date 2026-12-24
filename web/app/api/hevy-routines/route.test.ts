@@ -10,17 +10,17 @@ import { GET } from "./route";
 beforeEach(() => vi.clearAllMocks());
 
 describe("GET /api/hevy-routines", () => {
-  it("returns id/title/exercise-count", async () => {
+  it("returns id, title, exercise count and the planned sets", async () => {
     fetchHevyRoutines.mockResolvedValue([
-      { id: "r1", title: "Push", exercises: [{}, {}] },
+      { id: "r1", title: "Push", exercises: [{ title: "Bench", sets: [{ type: "normal", weight_kg: 60, reps: 8 }] }, {}] },
       { id: "r2", name: "Pull", exercises: [] },
     ]);
     const res = await GET();
     const json = await res.json();
     expect(res.status).toBe(200);
     expect(json.routines).toEqual([
-      { id: "r1", title: "Push", exercises: 2 },
-      { id: "r2", title: "Pull", exercises: 0 },
+      { id: "r1", title: "Push", exercises: 2, sets: [{ e: 0, kg: 60, reps: 8, secs: null }] },
+      { id: "r2", title: "Pull", exercises: 0, sets: [] },
     ]);
   });
 

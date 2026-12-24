@@ -5,9 +5,8 @@ import { useState } from "react";
 import { withBasePath } from "@/lib/base-path";
 
 /**
- * Connect-Hevy form for the setup page. Sends the entered API key to
- * /api/connect-hevy, which validates it against Hevy (read-only) and, only if
- * valid, stores it. The key is never echoed back — on success the field clears.
+ * Takes the key of Hevy's API. /api/connect-hevy tries it with a read and keeps it only when it
+ * works. The key never comes back to the browser.
  */
 export function ConnectHevy({ connected }: { connected: boolean }) {
   const router = useRouter();
@@ -22,7 +21,7 @@ export function ConnectHevy({ connected }: { connected: boolean }) {
     setOkMsg(null);
     const trimmed = key.trim();
     if (!trimmed) {
-      setError("Enter your Hevy API key.");
+      setError("Paste your key first.");
       return;
     }
     setBusy(true);
@@ -32,20 +31,13 @@ export function ConnectHevy({ connected }: { connected: boolean }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key: trimmed }),
       });
-      const d = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        valid?: boolean;
-        workout_count?: number;
-        error?: string;
-      };
+      const d = (await res.json().catch(() => ({}))) as { ok?: boolean; valid?: boolean; workout_count?: number; error?: string };
       if (!res.ok || !d.ok) {
         setError(d.error ?? `Request failed (${res.status}).`);
         return;
       }
       setKey("");
-      setOkMsg(
-        `Connected — Hevy reports ${d.workout_count ?? 0} workout${d.workout_count === 1 ? "" : "s"}.`,
-      );
+      setOkMsg(`Hevy is connected, with ${d.workout_count === 1 ? "one workout" : `${d.workout_count ?? 0} workouts`}.`);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -55,35 +47,22 @@ export function ConnectHevy({ connected }: { connected: boolean }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <p className="text-xs text-text-muted">
-        {connected
-          ? "Hevy is connected. Enter a new key to replace it."
-          : "Paste your Hevy API key. Find it in the Hevy app under Settings → API."}
-      </p>
-      <input
-        type="password"
-        autoComplete="off"
-        value={key}
-        onChange={(e) => setKey(e.target.value)}
-        placeholder="Hevy API key"
-        className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text focus:border-teal focus:outline-none"
-      />
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded-lg bg-teal/20 px-4 py-2 text-sm font-medium text-teal transition-colors hover:bg-teal/30 disabled:opacity-50"
-        >
-          {busy ? "Validating…" : "Validate & save"}
-        </button>
-        {okMsg && <span className="text-xs text-success">{okMsg}</span>}
-        {error && (
-          <span className="text-xs text-danger" role="alert">
-            {error}
-          </span>
-        )}
-      </div>
+    <form onSubmit={submit} className="space-y-4">
+      <label className="block">
+        <span className="mb-1.5 block">
+          {connected ? "A new key replaces the one that is saved." : "Your key is in the Hevy app under Settings, then API. Hevy gives one to people with Hevy Pro."}
+        </span>
+        <input type="password" autoComplete="off" autoFocus value={key} onChange={(e) => setKey(e.target.value)} placeholder="Hevy API key" className="field" />
+      </label>
+      <button type="submit" disabled={busy} className="btn w-full">
+        {busy ? "Trying the key" : "Save the key"}
+      </button>
+      {okMsg && <p role="status">{okMsg}</p>}
+      {error && (
+        <p role="alert" className="font-[650] text-alarm">
+          {error}
+        </p>
+      )}
     </form>
   );
 }

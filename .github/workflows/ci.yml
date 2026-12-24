@@ -385,7 +385,7 @@ jobs:
       # TABLE IF NOT EXISTS of one table can fail on a fresh database (#237).
       - name: The store's upserts against real Postgres
         working-directory: web
-        run: TEST_DATABASE_URL="${DATABASE_URL:?}" npx vitest run --no-file-parallelism lib/pending-store.db.test.ts lib/workout-photos.db.test.ts lib/workout-sets.db.test.ts
+        run: TEST_DATABASE_URL="${DATABASE_URL:?}" npx vitest run --no-file-parallelism lib/pending-store.db.test.ts lib/workout-photos.db.test.ts lib/workout-sets.db.test.ts lib/drawn-workouts.db.test.ts
 
       # The pages in a real browser, against rows (#881). The smoke in check-web
       # has no database, so it cannot see a time or a filled table. After the

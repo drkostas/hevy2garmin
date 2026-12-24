@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { withBasePath } from "@/lib/base-path";
 import { convertWeightEntry, weightFromKg, weightToKg, type WeightUnit } from "@/lib/weight-units";
 
@@ -19,18 +19,15 @@ interface Props {
   mergeWatchStrategy: string;
   weightKg: number | null;
   weightUnit?: WeightUnit;
-  // Profile
   birthYear: number | null;
   sex: string | null;
   vo2max: number | null;
   timezone: string | null;
-  // Enhance-watch + description
   mergeMode: boolean;
   descriptionEnabled: boolean;
   mergeOverlapPct: number | null;
   mergeMaxDriftMin: number | null;
   mergeActivityTypes: string[];
-  // FIT timing
   workingSetSeconds: number | null;
   warmupSetSeconds: number | null;
   restBetweenSetsSeconds: number | null;
@@ -41,137 +38,180 @@ interface Props {
 
 const INTERVALS = [30, 60, 120, 240, 360, 720, 1440];
 const STRATEGIES: { value: string; label: string }[] = [
-  { value: "replace", label: "Replace — upload a fresh strength activity" },
-  { value: "merge", label: "Merge — fold sets/reps into the watch activity" },
-  { value: "describe", label: "Describe — only set the watch activity's notes" },
+  { value: "merge", label: "Add the sets to it" },
+  { value: "replace", label: "Replace it" },
+  { value: "describe", label: "Write only its notes" },
 ];
+const ZONES = ["UTC", "Europe/London", "Europe/Paris", "America/New_York", "America/Los_Angeles", "Asia/Tokyo", "Australia/Sydney"];
 
-function fmtInterval(m: number): string {
-  if (m < 60) return `${m} min`;
-  const h = m / 60;
-  return h === 1 ? "1 hour" : h < 24 ? `${h} hours` : "1 day";
+function every(m: number): string {
+  if (m < 60) return `Every ${m} minutes`;
+  if (m === 60) return "Every hour";
+  return m < 1440 ? `Every ${m / 60} hours` : "Every day";
 }
 
-const cardCls = "rounded-xl border border-border bg-surface-elevated p-4";
-const labelCls = "mb-1 block text-xs text-text-muted";
-const controlCls =
-  "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text focus:border-teal focus:outline-none";
+const text = (n: number | null, other = ""): string => (n === null ? other : String(n));
 
-function Toggle({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (v: boolean) => void; hint?: string }) {
+function number(s: string): number | undefined {
+  const n = Number(s.trim());
+  return s.trim() && Number.isFinite(n) ? n : undefined;
+}
+
+/** One line of the settings: what it is, and the field with its value. */
+function Row({ label, hint, children }: { label: string; hint?: string; children: (id: string, hintId: string | undefined) => React.ReactNode }) {
+  const id = useId();
+  const hintId = hint ? `${id}-hint` : undefined;
   return (
-    <div className={cardCls}>
-      <label className="flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-text">{label}</span>
-        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-teal" />
-      </label>
-      {hint && <p className="mt-0.5 text-xs text-text-muted">{hint}</p>}
+    <div className="border-b-[1.5px] border-line py-1.5">
+      <div className="flex min-h-[40px] items-center justify-between gap-4">
+        <label htmlFor={id} className="shrink-0">{label}</label>
+        {children(id, hintId)}
+      </div>
+      {hint && (
+        <p id={hintId} className="pb-1.5 text-[15px] leading-snug text-soft">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }
 
+function Switch({ label, hint, on, set }: { label: string; hint?: string; on: boolean; set: (v: boolean) => void }) {
+  return (
+    <Row label={label} hint={hint}>
+      {(id, hintId) => <input type="checkbox" role="switch" id={id} aria-describedby={hintId} checked={on} onChange={(e) => set(e.target.checked)} className="switch" />}
+    </Row>
+  );
+}
+
+function Pick({ label, hint, value, set, options, disabled }: { label: string; hint?: string; value: string; set: (v: string) => void; options: ReadonlyArray<{ value: string; label: string }>; disabled?: boolean }) {
+  return (
+    <Row label={label} hint={hint}>
+      {(id, hintId) => (
+        <select id={id} aria-describedby={hintId} value={value} disabled={disabled} onChange={(e) => set(e.target.value)} className="cell">
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </Row>
+  );
+}
+
+function Count({ label, hint, unit, value, set, min, max, step = 1, placeholder }: { label: string; hint?: string; unit?: string; value: string; set: (v: string) => void; min: number; max: number; step?: number | "any"; placeholder?: string }) {
+  return (
+    <Row label={label} hint={hint}>
+      {(id, hintId) => (
+        <span className="flex min-w-0 items-center gap-1.5 font-[650]">
+          <input id={id} aria-describedby={hintId} type="number" min={min} max={max} step={step} value={value} placeholder={placeholder} onChange={(e) => set(e.target.value)} className="cell w-24" />
+          {unit}
+        </span>
+      )}
+    </Row>
+  );
+}
+
 /**
- * Editable configuration form for the settings page. Posts the changed config
- * keys to /api/settings (which upserts them into app_cache, matching the Python
- * config schema in settings_save) and refreshes the server-rendered view.
- * Covers every field the Python POST /settings edits except credentials, which
- * are managed on /setup (connect-hevy / connect-garmin).
+ * Everything somebody can set, except the two connections, which stand on the setup page. It is
+ * saved with one press: /api/settings writes the keys that both programs read (config.py).
  */
 export function SettingsForm(p: Props) {
   const router = useRouter();
   const [autoSync, setAutoSync] = useState(p.autoSyncEnabled);
   const [githubPat, setGithubPat] = useState("");
-  const [pulling, setPulling] = useState(false);
-  const [pullMsg, setPullMsg] = useState<string | null>(null);
-  async function pullFromGarmin() {
-    setPulling(true); setPullMsg(null);
-    try {
-      const res = await fetch(withBasePath("/api/pull-garmin-profile"), { method: "POST" });
-      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; profile?: { weight_kg?: number | null; birth_year?: number | null; sex?: string | null; vo2max?: number | null } };
-      if (!res.ok || !j.ok || !j.profile) { setPullMsg(j.error ?? `Request failed (${res.status}).`); return; }
-      if (j.profile.weight_kg != null) setWeightEntry({ value: String(j.profile.weight_kg), unit: "kg" });
-      if (j.profile.birth_year != null) setBirthYear(String(j.profile.birth_year));
-      if (j.profile.sex) setSex(j.profile.sex);
-      if (j.profile.vo2max != null) setVo2max(String(j.profile.vo2max));
-      setPullMsg("Pulled from Garmin. Values updated below; save to keep them.");
-    } catch (err) { setPullMsg(err instanceof Error ? err.message : String(err)); }
-    finally { setPulling(false); }
-  }
   const [interval, setIntervalMin] = useState(p.autoSyncInterval);
   const [hrFusion, setHrFusion] = useState(p.hrFusionEnabled);
   const [photos, setPhotos] = useState(p.photosEnabled);
   const [strategy, setStrategy] = useState(p.mergeWatchStrategy);
   const [unit, setUnit] = useState<WeightUnit>(p.weightUnit ?? "kg");
-  const [weightEntry, setWeightEntry] = useState<{ value: string; unit: WeightUnit }>({ value: p.weightKg != null ? String(p.weightKg) : "", unit: "kg" });
-  const weight = convertWeightEntry(weightEntry, unit);
-  const [birthYear, setBirthYear] = useState(p.birthYear != null ? String(p.birthYear) : "");
+  const [weightEntry, setWeightEntry] = useState<{ value: string; unit: WeightUnit }>({ value: text(p.weightKg), unit: "kg" });
+  const [birthYear, setBirthYear] = useState(text(p.birthYear));
   const [sex, setSex] = useState(p.sex ?? "male");
-  const [vo2max, setVo2max] = useState(p.vo2max != null ? String(p.vo2max) : "");
+  const [vo2max, setVo2max] = useState(text(p.vo2max));
   const [timezone, setTimezone] = useState(p.timezone ?? "");
   const [syncStartDate, setSyncStartDate] = useState(p.syncStartDate ?? "");
   const [mergeMode, setMergeMode] = useState(p.mergeMode);
   const [descEnabled, setDescEnabled] = useState(p.descriptionEnabled);
-  const [overlap, setOverlap] = useState(p.mergeOverlapPct != null ? String(p.mergeOverlapPct) : "70");
-  const [drift, setDrift] = useState(p.mergeMaxDriftMin != null ? String(p.mergeMaxDriftMin) : "20");
-  const [extraTypes, setExtraTypes] = useState(
-    p.mergeActivityTypes.filter((t) => t && t !== "strength_training").join(", "),
-  );
-  const [workingSet, setWorkingSet] = useState(p.workingSetSeconds != null ? String(p.workingSetSeconds) : "40");
-  const [warmupSet, setWarmupSet] = useState(p.warmupSetSeconds != null ? String(p.warmupSetSeconds) : "25");
-  const [restSets, setRestSets] = useState(p.restBetweenSetsSeconds != null ? String(p.restBetweenSetsSeconds) : "75");
-  const [restEx, setRestEx] = useState(p.restBetweenExercisesSeconds != null ? String(p.restBetweenExercisesSeconds) : "120");
-  const [showCalc, setShowCalc] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [overlap, setOverlap] = useState(text(p.mergeOverlapPct, "70"));
+  const [drift, setDrift] = useState(text(p.mergeMaxDriftMin, "20"));
+  const [extraTypes, setExtraTypes] = useState(p.mergeActivityTypes.filter((t) => t && t !== "strength_training").join(", "));
+  const [workingSet, setWorkingSet] = useState(text(p.workingSetSeconds, "40"));
+  const [warmupSet, setWarmupSet] = useState(text(p.warmupSetSeconds, "25"));
+  const [restSets, setRestSets] = useState(text(p.restBetweenSetsSeconds, "75"));
+  const [restEx, setRestEx] = useState(text(p.restBetweenExercisesSeconds, "120"));
 
+  const [pulling, setPulling] = useState(false);
+  const [pulled, setPulled] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [savedAs, setSavedAs] = useState<string | null>(null);
 
-  function numOrUndef(s: string): number | undefined {
-    const t = s.trim();
-    if (!t) return undefined;
-    const n = Number(t);
-    return Number.isFinite(n) ? n : undefined;
+  const extras = extraTypes.split(",").map((t) => t.trim()).filter(Boolean);
+  const profile: Record<string, unknown> = { sex };
+  const weight = number(weightEntry.value);
+  if (weight !== undefined) profile.weight_kg = weightToKg(weight, weightEntry.unit);
+  if (number(birthYear) !== undefined) profile.birth_year = number(birthYear);
+  if (number(vo2max) !== undefined) profile.vo2max = number(vo2max);
+  if (timezone.trim()) profile.timezone = timezone.trim();
+  const body = {
+    display_units: { weight: unit },
+    auto_sync: { enabled: autoSync, interval_minutes: interval },
+    hr_fusion: { enabled: hrFusion },
+    workout_photos: { enabled: photos },
+    merge_settings: {
+      merge_watch_strategy: strategy,
+      merge_mode: mergeMode,
+      description_enabled: descEnabled,
+      merge_overlap_pct: number(overlap) ?? 70,
+      merge_max_drift_min: number(drift) ?? 20,
+      merge_activity_types: ["strength_training", ...extras],
+    },
+    user_profile: profile,
+    // Sent even when blank: clearing it is how the older workouts come back
+    // as candidates, so an empty string has to reach the server.
+    sync_window: { start_date: syncStartDate.trim() },
+    timing: {
+      working_set_seconds: number(workingSet) ?? 40,
+      warmup_set_seconds: number(warmupSet) ?? 25,
+      rest_between_sets_seconds: number(restSets) ?? 75,
+      rest_between_exercises_seconds: number(restEx) ?? 120,
+    },
+    ...(githubPat.trim() ? { github_pat: githubPat.trim() } : {}),
+  };
+  // What the page came with, to know whether there is something to save. The token is only a flag here.
+  const now = JSON.stringify({ ...body, github_pat: Boolean(githubPat.trim()) });
+  const [first] = useState(now);
+  const changed = now !== (savedAs ?? first);
+
+  async function pullFromGarmin() {
+    setPulling(true);
+    setPulled(null);
+    try {
+      const res = await fetch(withBasePath("/api/pull-garmin-profile"), { method: "POST" });
+      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; profile?: { weight_kg?: number | null; birth_year?: number | null; sex?: string | null; vo2max?: number | null } };
+      if (!res.ok || !j.ok || !j.profile) {
+        setPulled(j.error ?? `Request failed (${res.status}).`);
+        return;
+      }
+      if (j.profile.weight_kg != null) setWeightEntry({ value: String(j.profile.weight_kg), unit: "kg" });
+      if (j.profile.birth_year != null) setBirthYear(String(j.profile.birth_year));
+      if (j.profile.sex) setSex(j.profile.sex);
+      if (j.profile.vo2max != null) setVo2max(String(j.profile.vo2max));
+      setPulled("The values of Garmin stand here now. Save to keep them.");
+    } catch (err) {
+      setPulled(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPulling(false);
+    }
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setSaved(false);
     setBusy(true);
     try {
-      const profile: Record<string, unknown> = {};
-      const w = numOrUndef(weightEntry.value); if (w !== undefined) profile.weight_kg = weightToKg(w, weightEntry.unit);
-      const by = numOrUndef(birthYear); if (by !== undefined) profile.birth_year = by;
-      profile.sex = sex;
-      const vo = numOrUndef(vo2max); if (vo !== undefined) profile.vo2max = vo;
-      if (timezone.trim()) profile.timezone = timezone.trim();
-
-      const extras = extraTypes.split(",").map((t) => t.trim()).filter(Boolean);
-      const body = {
-        display_units: { weight: unit },
-        auto_sync: { enabled: autoSync, interval_minutes: interval },
-        hr_fusion: { enabled: hrFusion },
-        workout_photos: { enabled: photos },
-        merge_settings: {
-          merge_watch_strategy: strategy,
-          merge_mode: mergeMode,
-          description_enabled: descEnabled,
-          merge_overlap_pct: numOrUndef(overlap) ?? 70,
-          merge_max_drift_min: numOrUndef(drift) ?? 20,
-          merge_activity_types: ["strength_training", ...extras],
-        },
-        user_profile: profile,
-        // Sent even when blank: clearing it is how the older workouts come back
-        // as candidates, so an empty string has to reach the server.
-        sync_window: { start_date: syncStartDate.trim() },
-        timing: {
-          working_set_seconds: numOrUndef(workingSet) ?? 40,
-          warmup_set_seconds: numOrUndef(warmupSet) ?? 25,
-          rest_between_sets_seconds: numOrUndef(restSets) ?? 75,
-          rest_between_exercises_seconds: numOrUndef(restEx) ?? 120,
-        },
-      };
-      if (githubPat.trim()) (body as Record<string, unknown>).github_pat = githubPat.trim();
       const res = await fetch(withBasePath("/api/settings"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -182,7 +222,8 @@ export function SettingsForm(p: Props) {
         setError(data.error ?? `Request failed (${res.status}).`);
         return;
       }
-      setSaved(true);
+      setSavedAs(JSON.stringify({ ...body, github_pat: false }));
+      setGithubPat("");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -192,183 +233,126 @@ export function SettingsForm(p: Props) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6">
-      <div className={cardCls}>
-        <h3 className="text-sm font-semibold text-text">Weight units</h3>
-        <label className={`${labelCls} mt-3`} htmlFor="sf-weight-unit">Preferred weight unit</label>
-        <select id="sf-weight-unit" value={unit} onChange={(e) => setUnit(e.target.value as WeightUnit)} className={controlCls}>
-          <option value="kg">Kilograms (kg)</option>
-          <option value="lb">Pounds (lbs)</option>
-        </select>
-        <p className="mt-2 text-xs text-text-muted">Used for your body weight and Garmin workout notes. Save to apply to future syncs and resyncs.</p>
-      </div>
-      {!p.serverSchedule && <div className={cardCls}>
-        <label className={labelCls} htmlFor="github_pat">GitHub token (auto-sync on your fork)</label>
-        <input id="github_pat" type="password" autoComplete="off" value={githubPat} onChange={(e) => setGithubPat(e.target.value)}
-          placeholder={p.githubTokenSet ? "•••• saved — enter a new one to replace it" : "ghp_… (repo + workflow scope)"} className={controlCls} />
-        <p className="mt-0.5 text-xs text-text-muted">Stored in your database, same row the Python dashboard uses. Needed to enable auto-sync on Vercel.</p>
-      </div>}
-      {/* Sync */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {p.serverSchedule ? (
-          <div className={cardCls}>
-            <span className="text-sm font-semibold text-text">Auto-sync</span>
-            <p className="mt-0.5 text-xs text-text-muted">
-              This server syncs {p.serverSchedule}, and the Hevy webhook syncs each finished workout.
-              The schedule is part of the server&apos;s deployment.
+    <form onSubmit={submit} className="edge pt-10">
+      <div className="grid gap-x-14 gap-y-10 lg:grid-cols-3">
+        <section aria-label="Sync">
+          <h2 className="part mb-2">Sync</h2>
+          {p.serverSchedule ? (
+            <Row label="Sync by itself" hint={`This server syncs ${p.serverSchedule}, and each workout shortly after you finish it. The person who runs the server sets that.`}>
+              {(id) => <output id={id} className="font-[650] text-hot">On</output>}
+            </Row>
+          ) : (
+            <>
+              <Switch label="Sync by itself" on={autoSync} set={setAutoSync} />
+              <Pick label="How often" value={String(interval)} set={(v) => setIntervalMin(Number.parseInt(v, 10))} disabled={!autoSync} options={[...new Set([...INTERVALS, interval])].sort((a, b) => a - b).map((m) => ({ value: String(m), label: every(m) }))} />
+            </>
+          )}
+          <Switch label="Send photos" hint="The photos of a workout go to its activity on Garmin. Videos are not synced." on={photos} set={setPhotos} />
+          <Row label="Workouts from" hint="Older workouts are never offered. Leave it empty for your whole history in Hevy.">
+            {(id, hintId) => <input id={id} aria-describedby={hintId} type="date" value={syncStartDate} onChange={(e) => setSyncStartDate(e.target.value)} className="cell" />}
+          </Row>
+          {!p.serverSchedule && (
+            <Row label="GitHub token" hint="A website on Vercel needs it to sync by itself. It needs the rights repo and workflow, and it stays in your own database.">
+              {(id, hintId) => (
+                <input id={id} aria-describedby={hintId} type="password" autoComplete="off" value={githubPat} onChange={(e) => setGithubPat(e.target.value)} placeholder={p.githubTokenSet ? "saved" : "none"} className="cell w-full" />
+              )}
+            </Row>
+          )}
+        </section>
+
+        <section aria-label="You">
+          <h2 className="part mb-2">You</h2>
+          <Pick
+            label="Units"
+            hint="For your body weight, these pages and the notes on Garmin. Save to apply to future syncs and resyncs."
+            value={unit}
+            set={(v) => setUnit(v as WeightUnit)}
+            options={[
+              { value: "kg", label: "Kilograms (kg)" },
+              { value: "lb", label: "Pounds (lbs)" },
+            ]}
+          />
+          <Count label="Body weight" unit={unit === "lb" ? "lbs" : "kg"} min={weightFromKg(1, unit)} max={weightFromKg(499, unit)} step="any" value={convertWeightEntry(weightEntry, unit)} set={(value) => setWeightEntry({ value, unit })} placeholder={unit === "lb" ? "180" : "80"} />
+          <Count label="Birth year" min={1900} max={2030} value={birthYear} set={setBirthYear} placeholder="1990" />
+          <Pick
+            label="Sex"
+            value={sex}
+            set={setSex}
+            options={[
+              { value: "male", label: "Male" },
+              { value: "female", label: "Female" },
+            ]}
+          />
+          <Count label="VO₂max" min={1} max={99} step={0.1} value={vo2max} set={setVo2max} placeholder="45" />
+          <Row label="Timezone" hint="So every workout has the right hour.">
+            {(id, hintId) => (
+              <>
+                <input id={id} aria-describedby={hintId} type="text" value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder="Europe/Paris" list={`${id}-zones`} className="cell w-full" />
+                <datalist id={`${id}-zones`}>
+                  {ZONES.map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
+              </>
+            )}
+          </Row>
+          <button type="button" onClick={pullFromGarmin} disabled={pulling} className="ghost small mt-4">
+            {pulling ? "Reading" : "Read these from Garmin"}
+          </button>
+          {pulled && (
+            <p role="status" className="mt-2">
+              {pulled}
             </p>
+          )}
+        </section>
+
+        <section aria-label="Watch">
+          <h2 className="part mb-2">Watch</h2>
+          <Switch label="Heart rate from the watch" hint="It comes from the activity your watch recorded at the same time." on={hrFusion} set={setHrFusion} />
+          <Switch label="Merge with the watch" hint="One activity on Garmin instead of two, when the watch recorded the workout too." on={mergeMode} set={setMergeMode} />
+          <Pick label="The watch's activity" value={strategy} set={setStrategy} options={STRATEGIES.some((s) => s.value === strategy) ? STRATEGIES : [...STRATEGIES, { value: strategy, label: strategy }]} />
+          <Switch label="Write sets in the notes" on={descEnabled} set={setDescEnabled} />
+          <Count label="Rest between sets" unit="s" min={0} max={3600} value={restSets} set={setRestSets} />
+        </section>
+      </div>
+
+      <details className="mt-10">
+        <summary className="link w-fit cursor-pointer font-[650]">More about time and matching</summary>
+        <div className="grid gap-x-14 pt-4 lg:grid-cols-3">
+          <div>
+            <Count label="Rest between exercises" unit="s" min={0} max={3600} value={restEx} set={setRestEx} />
+            <Count label="A working set" unit="s" min={1} max={3600} value={workingSet} set={setWorkingSet} />
+            <Count label="A warm-up set" unit="s" min={1} max={3600} value={warmupSet} set={setWarmupSet} />
           </div>
+          <div>
+            <Count label="Shared time" unit="%" hint="So much of both must lie at the same time before they count as one workout." min={50} max={95} value={overlap} set={setOverlap} />
+            <Count label="Different start" unit="min" hint="Two activities that begin further apart are never one workout." min={5} max={60} value={drift} set={setDrift} />
+          </div>
+          <Row label="Other activities" hint="Kinds of activities on Garmin that may be a workout too, with commas between them.">
+            {(id, hintId) => <input id={id} aria-describedby={hintId} type="text" value={extraTypes} onChange={(e) => setExtraTypes(e.target.value)} placeholder="indoor_cardio, yoga" className="cell w-full" />}
+          </Row>
+        </div>
+      </details>
+      <details className="mt-4">
+        <summary className="link w-fit cursor-pointer font-[650]">How are the calories calculated?</summary>
+        <div className="max-w-[80ch] pt-3">
+          <p>The equation of Keytel (2005) takes your heart rate, weight and age for every minute.</p>
+          <p className="mt-2 tabular-nums text-soft">Male (−55.0969 + 0.6309 × heart rate + 0.1988 × weight + 0.2017 × age) / 4.184</p>
+          <p className="tabular-nums text-soft">Female (−20.4022 + 0.4472 × heart rate − 0.1263 × weight + 0.074 × age) / 4.184</p>
+        </div>
+      </details>
+
+      <div className={`flex items-center gap-5 bg-floor py-5 ${changed || error ? "sticky bottom-0 z-20" : ""}`}>
+        <button type="submit" disabled={busy || !changed} className="btn">
+          {busy ? "Saving" : "Save settings"}
+        </button>
+        {error ? (
+          <span role="alert" className="font-[650] text-alarm">
+            {error}
+          </span>
         ) : (
-        <div className={cardCls}>
-          <label className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-text">Auto-sync</span>
-            <input type="checkbox" checked={autoSync} onChange={(e) => setAutoSync(e.target.checked)} className="h-4 w-4 accent-teal" />
-          </label>
-          <p className="mb-2 mt-0.5 text-xs text-text-muted">Poll Hevy and push new workouts on a schedule.</p>
-          <label className={labelCls} htmlFor="sf-interval">Interval</label>
-          <select id="sf-interval" value={interval} onChange={(e) => setIntervalMin(Number.parseInt(e.target.value, 10))} disabled={!autoSync} className={`${controlCls} disabled:opacity-50`}>
-            {INTERVALS.map((m) => (<option key={m} value={m}>{fmtInterval(m)}</option>))}
-          </select>
-        </div>
+          !changed && savedAs !== null && <span role="status">Saved.</span>
         )}
-        <Toggle label="HR fusion" checked={hrFusion} onChange={setHrFusion} hint="Pull heart-rate from a matched Garmin activity into the synced workout." />
-        <Toggle label="Sync workout photos" checked={photos} onChange={setPhotos} hint="Add the photos from a Hevy workout to its Garmin activity. Videos are not synced." />
-      </div>
-
-      {/* Profile */}
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-text">Your profile</h3>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className={cardCls}>
-            <label className={labelCls} htmlFor="sf-weight">Body weight ({unit === "lb" ? "lbs" : "kg"})</label>
-            <input id="sf-weight" type="number" min={weightFromKg(1, unit)} max={weightFromKg(499, unit)} step="any" value={weight} onChange={(e) => setWeightEntry({ value: e.target.value, unit })} placeholder={unit === "lb" ? "180" : "80"} className={controlCls} />
-          </div>
-          <div className={cardCls}>
-            <label className={labelCls} htmlFor="sf-birthyear">Birth year</label>
-            <input id="sf-birthyear" type="number" min={1900} max={2025} step={1} value={birthYear} onChange={(e) => setBirthYear(e.target.value)} placeholder="1990" className={controlCls} />
-          </div>
-          <div className={cardCls}>
-            <label className={labelCls} htmlFor="sf-sex">Sex</label>
-            <select id="sf-sex" value={sex} onChange={(e) => setSex(e.target.value)} className={controlCls}>
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-            </select>
-          </div>
-          <div className={cardCls}>
-            <label className={labelCls} htmlFor="sf-vo2max">VO₂max</label>
-            <input id="sf-vo2max" type="number" min={1} max={99} step={0.1} value={vo2max} onChange={(e) => setVo2max(e.target.value)} placeholder="45" className={controlCls} />
-          </div>
-          <div className="col-span-full flex items-center gap-3">
-            <button type="button" onClick={pullFromGarmin} disabled={pulling} className="rounded-lg border border-border px-3 py-1.5 text-xs text-text disabled:opacity-50">{pulling ? "Pulling…" : "Pull from Garmin"}</button>
-            {pullMsg && <span className="text-xs text-text-muted">{pullMsg}</span>}
-          </div>
-        </div>
-        <div className={`${cardCls} mt-4`}>
-          <label className={labelCls} htmlFor="sf-timezone">Timezone (IANA)</label>
-          <input id="sf-timezone" type="text" value={timezone} onChange={(e) => setTimezone(e.target.value)} placeholder="e.g. Europe/Athens" className={controlCls} list="sf-tz-list" />
-          <datalist id="sf-tz-list">
-            {["UTC", "Europe/Athens", "Europe/London", "America/New_York", "America/Los_Angeles", "Asia/Tokyo", "Australia/Sydney"].map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
-          <p className="mt-1.5 text-xs text-text-muted">Stamps local time into the FIT so Strava shows the correct workout time.</p>
-        </div>
-        <div className={`${cardCls} mt-4`}>
-          <label className={labelCls} htmlFor="sf-start-date">Sync workouts from</label>
-          <input id="sf-start-date" type="date" value={syncStartDate} onChange={(e) => setSyncStartDate(e.target.value)} className={controlCls} />
-          <p className="mt-1.5 text-xs text-text-muted">
-            Workouts finished before this date are never offered for sync. Useful if you logged
-            older sessions in Garmin by hand. Leave it empty to consider your whole Hevy history.
-          </p>
-        </div>
-        <button type="button" onClick={() => setShowCalc((v) => !v)} className="mt-2 text-xs text-teal underline">
-          {showCalc ? "Hide" : "How are calories calculated?"}
-        </button>
-        {showCalc && (
-          <div className="mt-2 rounded-lg border border-border bg-surface p-3 text-xs text-text-secondary">
-            <p>Calories use the Keytel (2005) heart-rate equation, per minute:</p>
-            <p className="my-1 font-mono text-[11px] text-text">
-              male: (−55.0969 + 0.6309·HR + 0.1988·wt + 0.2017·age) / 4.184
-            </p>
-            <p className="font-mono text-[11px] text-text">
-              female: (−20.4022 + 0.4472·HR − 0.1263·wt + 0.074·age) / 4.184
-            </p>
-            <p className="mt-1">Weight, birth year, sex and VO₂max above feed this estimate.</p>
-          </div>
-        )}
-      </div>
-
-      {/* Enhance watch / description */}
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-text">Watch activities</h3>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Toggle label="Enhance watch activities" checked={mergeMode} onChange={setMergeMode} hint="Merge Hevy sets/reps into a same-time Garmin watch activity instead of uploading a separate strength activity." />
-          <Toggle label="Activity description" checked={descEnabled} onChange={setDescEnabled} hint="Write the exercise/sets summary into the Garmin activity's description." />
-        </div>
-        <div className={`${cardCls} mt-4`}>
-          <label className={labelCls} htmlFor="sf-strategy">Merge watch strategy</label>
-          <select id="sf-strategy" value={strategy} onChange={(e) => setStrategy(e.target.value)} className={controlCls}>
-            {STRATEGIES.map((s) => (<option key={s.value} value={s.value}>{s.label}</option>))}
-          </select>
-          <p className="mt-1.5 text-xs text-text-muted">How a Hevy workout is combined with a same-time watch activity.</p>
-        </div>
-      </div>
-
-      {/* Advanced */}
-      <div>
-        <button type="button" onClick={() => setShowAdvanced((v) => !v)} className="text-sm font-semibold text-text underline">
-          {showAdvanced ? "▾ Advanced" : "▸ Advanced"}
-        </button>
-        {showAdvanced && (
-          <div className="mt-3 space-y-4">
-            <div>
-              <p className="mb-2 text-xs font-medium text-text-muted">Watch activity matching</p>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className={cardCls}>
-                  <label className={labelCls} htmlFor="sf-overlap">Min overlap %</label>
-                  <input id="sf-overlap" type="number" min={50} max={95} step={1} value={overlap} onChange={(e) => setOverlap(e.target.value)} className={controlCls} />
-                </div>
-                <div className={cardCls}>
-                  <label className={labelCls} htmlFor="sf-drift">Max drift (min)</label>
-                  <input id="sf-drift" type="number" min={5} max={60} step={1} value={drift} onChange={(e) => setDrift(e.target.value)} className={controlCls} />
-                </div>
-                <div className={cardCls}>
-                  <label className={labelCls} htmlFor="sf-extratypes">Extra activity types</label>
-                  <input id="sf-extratypes" type="text" value={extraTypes} onChange={(e) => setExtraTypes(e.target.value)} placeholder="indoor_cardio, yoga" className={controlCls} />
-                </div>
-              </div>
-            </div>
-            <div>
-              <p className="mb-2 text-xs font-medium text-text-muted">FIT file timing (seconds)</p>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div className={cardCls}>
-                  <label className={labelCls} htmlFor="sf-working">Working set</label>
-                  <input id="sf-working" type="number" min={1} max={3600} step={1} value={workingSet} onChange={(e) => setWorkingSet(e.target.value)} className={controlCls} />
-                </div>
-                <div className={cardCls}>
-                  <label className={labelCls} htmlFor="sf-warmup">Warmup set</label>
-                  <input id="sf-warmup" type="number" min={1} max={3600} step={1} value={warmupSet} onChange={(e) => setWarmupSet(e.target.value)} className={controlCls} />
-                </div>
-                <div className={cardCls}>
-                  <label className={labelCls} htmlFor="sf-restsets">Rest / sets</label>
-                  <input id="sf-restsets" type="number" min={0} max={3600} step={1} value={restSets} onChange={(e) => setRestSets(e.target.value)} className={controlCls} />
-                </div>
-                <div className={cardCls}>
-                  <label className={labelCls} htmlFor="sf-restex">Rest / exercises</label>
-                  <input id="sf-restex" type="number" min={0} max={3600} step={1} value={restEx} onChange={(e) => setRestEx(e.target.value)} className={controlCls} />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="flex items-center gap-3">
-        <button type="submit" disabled={busy} className="rounded-lg bg-teal/20 px-4 py-2 text-sm font-medium text-teal transition-colors hover:bg-teal/30 disabled:opacity-50">
-          {busy ? "Saving…" : "Save settings"}
-        </button>
-        {saved && <span className="text-xs text-success">Saved.</span>}
-        {error && <span className="text-xs text-danger" role="alert">{error}</span>}
       </div>
     </form>
   );

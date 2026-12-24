@@ -247,7 +247,7 @@ function TowersDrawing({ columns, most, plate, className }: { columns: readonly 
 }
 
 /** One exercise as one mountain. */
-export interface Peak {
+export interface ExercisePeak {
   name: string;
   best: DrawnSet;
   value: string | null;
@@ -255,11 +255,11 @@ export interface Peak {
   garmin: string | null;
 }
 
-function PeaksDrawing({ peaks, most, height, className }: { peaks: readonly Peak[]; most: number; height: number; className: string }) {
+function PeaksDrawing({ peaks, most, height, className }: { peaks: readonly ExercisePeak[]; most: number; height: number; className: string }) {
   const shown = peaks.slice(0, most);
   const w = 168;
   const scale = scaleOf([shown.map((p) => p.best)]);
-  const all = shown.map((p, i) => ({ p, m: mountains([{ ...p.best, e: i }], { x0: (i + 0.02) * w, x1: (i + 0.98) * w, height: height * 0.94, slope: 0.2, scale })[0] }));
+  const all = shown.map((p, i) => ({ p, m: mountains([{ ...p.best, e: i }], { x0: (i + 0.02) * w, x1: (i + 0.98) * w, height: height * 0.94, slope: most === 6 ? 0.34 : 0.2, scale })[0] }));
   return (
     <svg viewBox={`0 0 ${Math.max(shown.length, Math.min(4, most)) * w} ${height}`} preserveAspectRatio="none" className={`w-full overflow-visible ${className}`} aria-hidden="true">
       {all
@@ -272,7 +272,7 @@ function PeaksDrawing({ peaks, most, height, className }: { peaks: readonly Peak
 }
 
 /** The exercises as a chain, the heaviest first. A yellow one has no name on Garmin. */
-export function Peaks({ peaks, label }: { peaks: readonly Peak[]; label: string }) {
+export function Peaks({ peaks, label }: { peaks: readonly ExercisePeak[]; label: string }) {
   return (
     <div role="img" aria-label={label} className="overflow-x-clip">
       <PeaksDrawing peaks={peaks} most={6} height={300} className="h-[clamp(170px,26svh,230px)] lg:hidden" />
@@ -283,9 +283,9 @@ export function Peaks({ peaks, label }: { peaks: readonly Peak[]; label: string 
   );
 }
 
-export function PeaksWords({ peaks }: { peaks: readonly Peak[] }) {
+export function PeaksWords({ peaks }: { peaks: readonly ExercisePeak[] }) {
   const wide = peaks.slice(0, 8);
-  const word = (p: Peak) => (p.garmin ? p.garmin : "no name on Garmin");
+  const word = (p: ExercisePeak) => (p.garmin ? p.garmin : "no name on Garmin");
   return (
     <>
       <ul className="mx-9 grid grid-rows-[auto_auto_auto] pt-7 max-lg:hidden" style={{ gridTemplateColumns: `repeat(${Math.max(4, wide.length)}, minmax(0, 1fr))` }}>

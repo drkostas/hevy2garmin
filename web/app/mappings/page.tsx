@@ -1,7 +1,7 @@
 import { HEVY_TO_GARMIN } from "hevy2garmin";
 import { connection } from "next/server";
 import { DatabaseDownPage } from "@/components/database-down";
-import { Peaks, PeaksWords, type Peak } from "@/components/look/pictures";
+import { Peaks, PeaksWords, type ExercisePeak } from "@/components/look/pictures";
 import { NoDatabase, Nothing, Part, Scene } from "@/components/look/scene";
 import { DeleteMappingButton, MappingForm } from "@/components/mapping-form";
 import { MappingsTable } from "@/components/mappings-table";
@@ -67,7 +67,7 @@ async function loadMappings(): Promise<MappingsData> {
 }
 
 /** The eight exercises that are done most often, the heaviest first. */
-function peaksOf({ workouts, custom, voice }: MappingsData): Peak[] {
+function peaksOf({ workouts, custom, voice }: MappingsData): ExercisePeak[] {
   return doneExercises(workouts, custom)
     .slice(0, 8)
     .map(({ name, best, garmin }) => ({
