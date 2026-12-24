@@ -142,8 +142,8 @@ export interface NextTime { turn: string; name: string; minutes: number | null; 
 export async function nextTime(): Promise<NextTime | null> {
   const sql = getDb(), routine = await read<Routine>(sql, "gym_plan");
   if (!routine) return null;
-  // The log is read first, because a newly logged workout ends the turn that the saved time belongs to.
-  const p = progress(routine, (await loadLog(sql)).log), state = await read<NextState>(sql, "gym_hevy");
+  // Another program can ask this every few minutes, so it reads what is kept here and never asks Hevy.
+  const p = progress(routine, await recentWorkouts(sql)), state = await read<NextState>(sql, "gym_hevy");
   return { turn: turnOf(p), name: routine.workouts[p.next]!.name, minutes: chosen(state, turnOf(p)) ?? null, hevy: hevyOf(state) };
 }
 

@@ -45,6 +45,14 @@ describe.skipIf(!url)("the time of the next workout", () => {
     expect((await get()).minutes).toBeNull();
   });
 
+  it("never asks Hevy to name the next workout, however old the kept log is", async () => {
+    await put("workout_sets", { read_at: daysAgo(3) });
+    const fetched = vi.spyOn(globalThis, "fetch");
+    expect((await get()).name).toBe("Push");
+    expect(fetched).not.toHaveBeenCalled();
+    fetched.mockRestore();
+  });
+
   it("refuses an answer about a workout that is done, and leaves the one after it alone", async () => {
     const before = await get();
     await post({ minutes: 30, turn: before.turn });
