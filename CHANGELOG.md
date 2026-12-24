@@ -27,6 +27,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The web dashboard can be served under a path prefix: `H2G_BASE_PATH`, set at build time, becomes the Next.js `basePath`, and `withBasePath()` prefixes the hand-written `fetch("/api/...")` calls and plain links that Next does not. Unset, the build is unchanged. `web/Dockerfile` takes it as a build argument, and the compose example passes it through. The Python dashboard had this since #305 (#658).
 - `web/Dockerfile` builds the dashboard from its standalone output: multi-stage, runs as the unprivileged `node` user, health check on `/api/version`, amd64 and arm64. `web/docker-compose.example.yml` runs it with Postgres 16 and a small scheduler that calls `GET /api/cron/sync` every two hours (#657).
 
+### Changed
+
+- The web pages have a new look, drawn from your own sets. The start page is a chain of mountains, one group for each workout, with snow on the ones that are on Garmin, yellow for the ones that wait, red for one that did not arrive and white outlines for the routines in Garmin's calendar. One workout is a mountain for each exercise and a peak for each set, **Workouts** shows what you lifted as towers of plates, and **Routines** and **Exercises** have a picture too. The pages are light or dark like your device. What moved: the six numbers of the old dashboard are on **Workouts**, "Preview" and "Sync all" are behind **Sync now** ("Look first, send nothing" and "Send all that wait"), auto-sync and the list of past syncs are in **Settings**, and `/history` leads to `/workouts`. The drawing of the way from Hevy to Garmin is gone from the start page. Nothing about a sync changed (#907, #921).
+
 ### Fixed
 
 - The phone app reads a workout the way the server sends it. The Sync and History screens showed "undefined" for the day, the calories and the sets. Without an answer the app names the server it asked and claims nothing about Garmin (#913).
