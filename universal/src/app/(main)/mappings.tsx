@@ -1,6 +1,7 @@
 import { RefreshControl, ScrollView, View } from "react-native";
 import { Text, Card, Badge } from "soma-style";
 import { useMappings, usePullRefresh } from "../../lib/api";
+import { ServerError } from "../../components/server-error";
 
 /**
  * Exercise mappings — how Hevy exercises map to Garmin FIT categories.
@@ -25,9 +26,7 @@ export default function MappingsScreen() {
           {data && !data.dbConfigured ? <Badge label="No DB" tone="warm" /> : null}
         </View>
 
-        {error ? (
-          <Card><Text variant="body" className="text-danger">API: {error} — is soma running on :3456?</Text></Card>
-        ) : null}
+        <ServerError error={error} />
 
         {/* Counts */}
         <View className="flex-row gap-3">

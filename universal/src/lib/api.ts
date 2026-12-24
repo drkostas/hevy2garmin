@@ -1,24 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * hevy2garmin universal data. The sync state lives in the soma DB
- * (workout_enrichment, populated by the TS hevy-sync cron), exposed at
- * /api/hevy/status. Override the host with EXPO_PUBLIC_API_URL for device/prod.
+ * What the app reads from a hevy2garmin server, the one in web/. EXPO_PUBLIC_API_URL names it for a
+ * phone. web/app/api/phone-app.test.ts keeps the example data of the app equal to the server's answers.
  */
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3456";
+export const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3456";
 
-/** Personal API token for prod (soma.gkos.dev gates /api/* behind a session;
-    the token bypasses that for this native client). Empty in local dev. */
+/** Personal API token, for a server that keeps /api/* behind a sign-in. Empty in local development. */
 const API_TOKEN = process.env.EXPO_PUBLIC_API_TOKEN;
 const AUTH_HEADERS: Record<string, string> = API_TOKEN ? { Authorization: `Bearer ${API_TOKEN}` } : {};
 
 export interface HevyWorkout {
+  hevy_id: string;
   title: string;
-  date: string;
-  kcal: number;
-  exercises: number;
-  sets: number;
-  synced: boolean;
+  synced_at: string | null;
+  calories: number;
+  /** success, manual, skipped or failed. */
   status: string;
 }
 

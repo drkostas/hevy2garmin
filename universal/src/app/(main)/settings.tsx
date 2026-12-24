@@ -1,6 +1,7 @@
 import { RefreshControl, ScrollView, View } from "react-native";
 import { Text, Card, Badge, Button } from "soma-style";
 import { useHevyStatus, usePullRefresh } from "../../lib/api";
+import { ServerError } from "../../components/server-error";
 
 /** Connection + sync settings for the hevy2garmin bridge. */
 export default function SettingsScreen() {
@@ -21,9 +22,7 @@ export default function SettingsScreen() {
       <View className="w-full max-w-2xl gap-4">
         <Text variant="headline">Settings</Text>
 
-        {error ? (
-          <Card><Text variant="body" className="text-danger">API: {error} — is soma running on :3456?</Text></Card>
-        ) : null}
+        <ServerError error={error} />
 
         {/* Connections */}
         <Card className="gap-1">

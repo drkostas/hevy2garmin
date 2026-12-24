@@ -1,9 +1,12 @@
 import type { HevyStatus, MappingsData, WorkoutsData } from "../src/lib/api";
 
 /**
- * The answers of the example server behind the pictures (pictures-on-android.mjs). Everything here is
- * invented. The dates are fixed, so two runs show the same text and only the look can differ. The
- * type check compares each answer with the type the app reads it as.
+ * The example data behind the pictures of the app (.github/workflows/app-pictures.yml). Everything here
+ * is invented. The dates are fixed, so two runs show the same text and only the look can differ.
+ *
+ * The type check compares each answer with the type the app reads it as, and
+ * web/app/api/phone-app.test.ts with what the server really sends. What each field of `screens` means
+ * stands in app-pictures/pictures.mjs of soma-style.
  */
 const status = {
   hevyConnected: true,
@@ -11,11 +14,11 @@ const status = {
   totalSynced: 128,
   syncedThisWeek: 3,
   recent: [
-    { title: "Push day", date: "2026-03-20T12:00:00Z", kcal: 412, exercises: 6, sets: 21, synced: true, status: "success" },
-    { title: "Pull day", date: "2026-03-18T12:00:00Z", kcal: 387, exercises: 5, sets: 18, synced: true, status: "success" },
-    { title: "Leg day with a long name that does not fit on one line", date: "2026-03-16T12:00:00Z", kcal: 524, exercises: 7, sets: 24, synced: false, status: "pending" },
-    { title: "Upper body", date: "2026-03-13T12:00:00Z", kcal: 356, exercises: 5, sets: 16, synced: true, status: "success" },
-    { title: "Full body", date: "2026-03-11T12:00:00Z", kcal: 478, exercises: 8, sets: 22, synced: true, status: "success" },
+    { hevy_id: "example-2", title: "Push day", synced_at: "2026-03-20T12:00:00Z", calories: 412, status: "success" },
+    { hevy_id: "example-3", title: "Pull day", synced_at: "2026-03-18T12:00:00Z", calories: 387, status: "manual" },
+    { hevy_id: "example-6", title: "Leg day with a long name that does not fit on one line", synced_at: "2026-03-16T12:00:00Z", calories: 524, status: "success" },
+    { hevy_id: "example-5", title: "Upper body", synced_at: "2026-03-13T12:00:00Z", calories: 356, status: "failed" },
+    { hevy_id: "example-7", title: "Full body", synced_at: "2026-03-11T12:00:00Z", calories: 478, status: "success" },
   ],
 } satisfies HevyStatus;
 
@@ -51,3 +54,14 @@ export const answers: Record<string, unknown> = {
   "/api/workouts": workouts,
   "/api/mappings": mappings,
 };
+
+export const screens = [
+  { name: "1-sync", tab: "Sync", shows: ["Sync status", "Garmin connected", "128"] },
+  { name: "2-workouts", tab: "Workouts", shows: ["Marked synced", "Garmin did not accept the file"] },
+  { name: "3-history", tab: "History", shows: ["Total kcal", "Full body"] },
+  { name: "4-mappings", tab: "Mappings", shows: ["438", "Sled Push", "Bench Press (Barbell)"] },
+  { name: "5-settings", tab: "Settings", shows: ["Connections", "Refresh status", "128"] },
+  { name: "6-back-from-settings", back: true, shows: [] },
+];
+
+export const failing = { name: "7-error", shows: ["HTTP 500"] };

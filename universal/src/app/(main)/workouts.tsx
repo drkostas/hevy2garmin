@@ -1,6 +1,8 @@
 import { RefreshControl, ScrollView, View } from "react-native";
 import { Text, Card, Badge, type BadgeTone } from "soma-style";
 import { useWorkouts, usePullRefresh, type WorkoutItem } from "../../lib/api";
+import { ServerError } from "../../components/server-error";
+import { workoutBadge } from "../../lib/workout-text";
 
 function fmtWhen(value: string | null): string {
   if (!value) return "—";
@@ -14,19 +16,9 @@ function fmtWhen(value: string | null): string {
   });
 }
 
-/**
- * Status pill for a workout row. Terminal statuses map to fixed tones (mirroring
- * the web /workouts StatusPill); any pending phase is teal / in-flight.
- */
+/** A workout on its way is teal, a finished one has the badge of its status. */
 function statusBadge(w: WorkoutItem): { label: string; tone: BadgeTone } {
-  if (w.kind === "pending") return { label: w.status, tone: "teal" };
-  const map: Record<string, { label: string; tone: BadgeTone }> = {
-    success: { label: "Uploaded", tone: "success" },
-    manual: { label: "Marked synced", tone: "warm" },
-    skipped: { label: "Skipped", tone: "neutral" },
-    failed: { label: "Failed", tone: "danger" },
-  };
-  return map[w.status] ?? { label: w.status, tone: "neutral" };
+  return w.kind === "pending" ? { label: w.status, tone: "teal" } : workoutBadge(w.status);
 }
 
 /** Synced + in-flight workouts, from /api/workouts. Styled like the Sync screen. */
@@ -49,9 +41,7 @@ export default function WorkoutsScreen() {
           {data && !data.dbConfigured ? <Badge label="No DB" tone="warm" /> : null}
         </View>
 
-        {error ? (
-          <Card><Text variant="body" className="text-danger">API: {error} — is soma running on :3456?</Text></Card>
-        ) : null}
+        <ServerError error={error} />
 
         {/* Rollup */}
         {workouts.length > 0 ? (
