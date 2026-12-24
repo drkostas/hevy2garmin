@@ -271,6 +271,8 @@ export async function proxy(req: NextRequest, event?: NextFetchEvent) {
   return NextResponse.redirect(url);
 }
 
+// icon.svg is the logo in the browser tab. Left out like favicon.ico, so the sign-in page has it
+// too and a page view does not run the proxy a second time for it.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg).*)"],
 };
