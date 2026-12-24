@@ -58,6 +58,24 @@ const count = await hevy.getWorkoutCount();
 const recent = await hevy.getWorkouts(1, 10); // page 1, 10 per page
 ```
 
+### Let someone sign in with Hevy
+
+An app that other people connect to their own Hevy account uses [Hevy's sign-in for apps](https://developers.hevy.com/authentication) instead of an API key. The exchange needs the client secret, so it runs on your server.
+
+```ts
+import { exchangeHevyCode, hevyAuthorizeUrl, HevyClient, refreshHevyTokens } from "hevy2garmin";
+
+// 1. Send the person to Hevy. Keep the random state in their session.
+const url = hevyAuthorizeUrl({ clientId, redirectUri, state });
+
+// 2. They come back with ?code=...&state=... Compare the state first.
+const signIn = await exchangeHevyCode(code, { clientId, clientSecret });
+const hevy = new HevyClient(undefined, undefined, { accessToken: signIn.accessToken });
+
+// 3. The access token ends at signIn.expiresAt. Each refresh token works once.
+const next = await refreshHevyTokens(signIn.refreshToken, { clientId, clientSecret });
+```
+
 ### Upload to Garmin Connect
 
 ```ts
@@ -131,6 +149,8 @@ Every module is also a subpath (`hevy2garmin/muscle-groups`, `hevy2garmin/match`
 | Export | What it does |
 | --- | --- |
 | `HevyClient` | Read the Hevy API (`getWorkoutCount`, `getWorkouts`, `getWorkout`, `getAllWorkouts`). |
+| `hevyAuthorizeUrl` / `exchangeHevyCode` / `refreshHevyTokens` | Sign in with Hevy, for an app that other people connect to their own account. |
+| `memorySyncStore` | A sync store that lives only in memory, for one send without a database. |
 | `generateFit` | Build a FIT file (`Uint8Array`) from a Hevy workout, with optional HR. |
 | `calcCalories` | Keytel-with-VO2max calorie estimate from HR samples. |
 | `lookupExercise` | Map a Hevy exercise name to its Garmin FIT category. |
