@@ -1,0 +1,48 @@
+import { test, expect } from "@playwright/test";
+import { SCREENS, errorsOf, tooWide } from "../look";
+
+/**
+ * Every page of the public demo, as a visitor sees it, by day and by night on both screens.
+ *
+ * The demo has no database and no password, and its pages are stored when it is built, so no other
+ * spec opens them. The pictures are kept by CI as `demo-pictures`. The README takes its own from
+ * there, because everything in them is invented.
+ */
+const PAGES = [
+  { name: "start", path: "/dashboard" },
+  { name: "workouts", path: "/workouts" },
+  { name: "routines", path: "/routines" },
+  { name: "exercises", path: "/mappings" },
+  { name: "settings", path: "/settings" },
+  { name: "connect", path: "/setup" },
+];
+
+for (const { size, width, height } of SCREENS) {
+  for (const light of ["day", "night"] as const) {
+    test(`the demo on a ${size} screen by ${light}`, async ({ page }) => {
+      const errors = errorsOf(page);
+      await page.emulateMedia({ colorScheme: light === "day" ? "light" : "dark", reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height });
+      await page.route("**/api/**", (route) => route.abort());
+
+      const look = async (name: string) => {
+        await expect.soft(page.locator("h1").first(), `${name} has a title`).toBeVisible();
+        expect.soft(await tooWide(page), `${name} fits`).toEqual([]);
+        await page.screenshot({ path: `test-results/demo/pictures/${name}-${size}-${light}.png` });
+      };
+      for (const { name, path } of PAGES) {
+        await test.step(name, async () => {
+          expect.soft((await page.goto(path))?.status(), `${name} status`).toBe(200);
+          await look(name);
+        });
+      }
+      await test.step("one workout, from the list", async () => {
+        await page.goto("/workouts");
+        await page.locator('main a[href^="/workouts/"]').first().click();
+        await expect(page).toHaveURL(/\/workouts\/.+/);
+        await look("workout");
+      });
+      expect.soft(errors, "errors on the pages").toEqual([]);
+    });
+  }
+}

@@ -237,10 +237,25 @@ jobs:
           CI: "1"
 
       - name: The public demo stores its pages and builds them again (#871)
-        # Last in this job, because it replaces the build the steps above use.
+        # After the steps above, because it replaces the build they use.
         env:
           DEMO_MODE: "true"
         run: npm run build && node scripts/check-demo-pages.mjs
+
+      # The demo is the first thing most people see, and no other step opens it.
+      - name: The public demo in a real browser
+        run: npm run e2e:demo
+        env:
+          CI: "1"
+
+      - name: Keep the pictures of the demo
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-pictures
+          path: web/test-results/demo/pictures
+          if-no-files-found: ignore
+          retention-days: 14
 
   check-fresh-fork-web:
     # What a forker's Vercel deploy of the Next.js dashboard gets: a strict `npm ci` (a stale
