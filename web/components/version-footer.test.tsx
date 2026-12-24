@@ -59,4 +59,11 @@ describe("VersionFooterView", () => {
     expect(html).not.toContain("unknown");
     expect(html).not.toContain("·");
   });
+
+  it("links to soma, the project this one is part of", () => {
+    const html = render(null);
+
+    expect(html).toMatch(/<a href="https:\/\/github\.com\/drkostas\/soma"[^>]*>part of soma<\/a>/);
+    expect(html).toContain("a self-hosted dashboard for Garmin, Hevy and Strava data");
+  });
 });
