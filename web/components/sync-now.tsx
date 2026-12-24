@@ -26,7 +26,7 @@ interface AllResult {
 const DECISION: Record<string, string> = {
   would_upload: "It is not on Garmin yet, so it will be sent.",
   already_synced: "It is on Garmin already.",
-  existing_garmin_activity: "Garmin has this workout already. The two are joined, and nothing is sent twice.",
+  existing_garmin_activity: "Garmin has this workout already. A sync joins the two, so nothing is sent twice.",
   claim_lost: "Another sync is sending this workout at the moment.",
   no_candidates: "Nothing waits. Every workout is on Garmin already.",
   no_start_time: "The next workout has no start time, so nobody can say if Garmin has it already.",

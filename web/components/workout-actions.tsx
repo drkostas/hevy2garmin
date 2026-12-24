@@ -18,7 +18,7 @@ type Reply = { ok?: boolean; status?: string; error?: string; dedupDecision?: st
 
 const LOOK: Record<string, string> = {
   would_upload: "It is not on Garmin yet, so it will be sent as a new activity.",
-  existing_garmin_activity: "Garmin has it already. The two are joined, and nothing is sent twice.",
+  existing_garmin_activity: "Garmin has it already. A sync joins the two, so nothing is sent twice.",
   already_synced: "It is on Garmin already.",
   no_start_time: "It has no start time, so nobody can say if Garmin has it already.",
   no_candidates: "It does not wait any more.",
