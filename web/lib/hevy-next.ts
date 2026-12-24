@@ -8,7 +8,8 @@ import { createHash } from "node:crypto";
 import { HevyHttpError, type HevyClient } from "hevy2garmin";
 import type { Today } from "hevy2garmin/planner";
 
-export const TITLE = "Next workout";
+/** Hevy's own Trainer has a section called Next Workout, which shows another workout, so this name stays away from it. */
+export const TITLE = "My gym plan";
 
 export interface NextState {
   on: boolean;

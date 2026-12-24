@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db";
 import { demoMode } from "@/lib/demo";
 import { loadDisplayZone } from "@/lib/display-time";
 import { loadPlan, pushNext, type PlanView } from "@/lib/gym-plan";
+import { TITLE } from "@/lib/hevy-next";
 
 type Lift = PlanView["today"]["lifts"][number];
 
@@ -76,9 +77,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
       {view.problem && <Notice>{view.problem === "refused" ? "Hevy refused the key" : "Hevy did not answer"}, so {view.logAt ? `the weights come from what it had on ${date.format(new Date(view.logAt))}` : "there are no weights yet"}.</Notice>}
 
-      {isNext && view.hevy === "ready" && <p className="mb-4 text-sm text-text-secondary">It is in Hevy as the routine <strong className="text-text">Next workout</strong>.</p>}
+      {isNext && view.hevy === "ready" && <p className="mb-4 text-sm text-text-secondary">It is in Hevy as the routine <strong className="text-text">{TITLE}</strong>.</p>}
       {isNext && view.hevy === "failed" && <Notice>Hevy did not take this workout yet. The page tries again by itself.</Notice>}
-      {isNext && view.hevy === "gone" && <Notice>You deleted the routine Next workout in Hevy, so it stays deleted. <PlanRestore /></Notice>}
+      {isNext && view.hevy === "gone" && <Notice>You deleted the routine {TITLE} in Hevy, so it stays deleted. <PlanRestore /></Notice>}
 
       {isNext ? <PlanTime chosen={view.minutes} options={times} /> : (
         <nav aria-label="Minutes" className="mb-4 flex flex-wrap gap-2">

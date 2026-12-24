@@ -48,7 +48,7 @@ it("finds its own routine again when the answer to the create was lost", async (
   c.createRoutine.mockRejectedValueOnce(new Error("connection lost"));
   await expect(sendNext(c, { on: true }, body, async (s) => saved.push(s))).rejects.toThrow("connection lost");
   expect(saved).toEqual([{ on: true, creating: true }]);
-  c.getAllRoutines.mockResolvedValue([{ id: "other", title: "Legs" }, { id: "r9", title: "Next workout" }]);
+  c.getAllRoutines.mockResolvedValue([{ id: "other", title: "Legs" }, { id: "r9", title: "My gym plan" }]);
   expect((await sendNext(c, saved[0]!, body, save)).id).toBe("r9");
   expect(c.createRoutine).toHaveBeenCalledTimes(1);
 });
