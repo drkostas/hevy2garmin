@@ -1,10 +1,15 @@
 name: Publish to npm
 
-# Publishes typescript/ through npm trusted publishing (OIDC): npm accepts a publish
-# from this workflow on this repository, so there is no npm token to expire or leak.
-# It runs when typescript/package.json changes on main (a release PR) and by hand,
-# and skips a version npm already has. The package's trusted publisher on npmjs.com
-# names this file, so renaming it breaks publishing (#740).
+# Releases typescript/ when its package.json changes on main (a release PR), or by hand. The shared
+# workflow asks GitHub and npm what they have of the version in package.json and adds what is missing,
+# a GitHub release with the npm pack tarball and the same tarball on npm. A run with nothing to add
+# changes nothing, so running it by hand is always safe.
+#
+# The tag is npm-v<version>, because v<version> belongs to the Python package (publish.yml).
+#
+# npm takes the publish through trusted publishing (OIDC), so there is no npm token to expire or leak.
+# The package's trusted publisher on npmjs.com names THIS file, so renaming it breaks publishing (#740).
+# Nothing goes to npm unless the repository variable NPM_PUBLISH is "true".
 on:
   push:
     branches: [main]
@@ -12,43 +17,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
-
-concurrency:
-  group: publish-npm
-  cancel-in-progress: false
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: typescript
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          registry-url: "https://registry.npmjs.org"
-      # Trusted publishing needs npm 11.5.1 or later, and Node 22 ships npm 10. Pinned,
-      # so a new npm release cannot change publishing under us.
-      - run: npm install -g npm@11.11.0
-      - name: Is this version already on npm?
-        id: check
-        run: |
-          NAME=$(node -p "require('./package.json').name")
-          VERSION=$(node -p "require('./package.json').version")
-          if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
-            echo "$NAME@$VERSION is already on npm, nothing to publish."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Publishing $NAME@$VERSION."
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.check.outputs.publish == 'true'
-        run: npm ci
-      - if: steps.check.outputs.publish == 'true'
-        run: npm test
-      - if: steps.check.outputs.publish == 'true'
-        run: npm publish --access public
+    uses: drkostas/claude-ops/.github/workflows/npm-release.yml@main
+    with:
+      directory: typescript
+      tag-prefix: npm-v
