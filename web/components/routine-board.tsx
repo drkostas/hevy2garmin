@@ -33,6 +33,9 @@ type Said = { ok: boolean; text: string };
 const onGarmin = (r: BoardRoutine): boolean => r.garminId !== null && r.status !== "missing_on_garmin";
 const ahead = (r: BoardRoutine, today: string): string[] => r.entries.map((e) => e.date.slice(0, 10)).filter((d) => d >= today).sort();
 
+/** What the page says when Hevy gave no list, with the reason for whoever has to repair it. */
+const noAnswer = (why: string): string => `Hevy did not answer, so only the routines on Garmin stand here. The reason was "${why.replace(/\.$/, "")}".`;
+
 /** The day, or why there is none. */
 function wordsOf(r: BoardRoutine, days: string[]): { text: string; alarm: boolean } {
   if (r.status === "missing_on_garmin") return { text: "Deleted on Garmin", alarm: true };
@@ -310,9 +313,9 @@ export function RoutineBoard({ sent, today, configured }: { sent: BoardRoutine[]
         if (!here) return;
         setHevy(Array.isArray(d.routines) ? d.routines : []);
         // A demo is not a failure, so it must not be phrased as one (#634).
-        setNote(d.demo ? "The demo has no Hevy account, so only the routines on Garmin stand here." : d.error ? `Hevy could not be asked, so only the routines on Garmin stand here. ${d.error}` : null);
+        setNote(d.demo ? "The demo has no Hevy account, so only the routines on Garmin stand here." : d.error ? noAnswer(d.error) : null);
       })
-      .catch((err) => here && setNote(`Hevy could not be asked, so only the routines on Garmin stand here. ${err instanceof Error ? err.message : String(err)}`))
+      .catch((err) => here && setNote(noAnswer(err instanceof Error ? err.message : String(err))))
       .finally(() => here && setAsking(false));
     return () => {
       here = false;

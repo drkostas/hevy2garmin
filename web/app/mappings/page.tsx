@@ -10,7 +10,7 @@ import { getDb } from "@/lib/db";
 import { demoMode } from "@/lib/demo";
 import { demoDrawn, demoMappings } from "@/lib/demo-data";
 import { loadWorkouts, totalsOf, type DrawnWorkout } from "@/lib/drawn-workouts";
-import { CATEGORY_OPTIONS, categoryName } from "@/lib/garmin-categories";
+import { CATEGORY_OPTIONS, garminExercise } from "@/lib/garmin-categories";
 import type { Voice } from "@/lib/look/columns";
 import { doneExercises } from "@/lib/look/exercises";
 import { loadVoice } from "@/lib/look/page-data";
@@ -112,10 +112,7 @@ export default async function MappingsPage() {
               <li key={m.hevy_name} className="flex items-center justify-between gap-5 py-2.5">
                 <span className="min-w-0">
                   <span className="block font-[600]">{m.hevy_name}</span>
-                  <span className="block text-soft">
-                    {categoryName(m.category)}
-                    {m.subcategory ? `, number ${m.subcategory}` : ""}
-                  </span>
+                  <span className="block text-soft">{garminExercise(m.category, m.subcategory)}</span>
                 </span>
                 <DeleteMappingButton hevyName={m.hevy_name} />
               </li>

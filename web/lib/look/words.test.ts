@@ -64,7 +64,7 @@ describe("sets in words", () => {
     expect(liftedText(5000, "lb")).toBe("11,023 lb");
   });
   it("a workout without weights has its longest set", () => {
-    expect(bestText({ kind: "reps", value: 15 }, "kg")).toEqual({ value: "15 times", name: "Longest set" });
+    expect(bestText({ kind: "reps", value: 15 }, "kg")).toEqual({ value: "15 times", name: "Most in one set" });
     expect(bestText({ kind: "secs", value: 90 }, "kg")).toEqual({ value: "90 s", name: "Longest set" });
     expect(bestText(null, "kg")).toBeNull();
   });

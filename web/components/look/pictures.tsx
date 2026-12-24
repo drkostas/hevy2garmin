@@ -67,7 +67,7 @@ export interface Column {
 const COLUMN = 168;
 
 /** The columns of a picture: the past, then at least one place for what comes. */
-function split(columns: readonly Column[], most: number): { shown: Column[]; past: number; places: number } {
+export function split(columns: readonly Column[], most: number): { shown: Column[]; past: number; places: number } {
   const next = columns.filter((c) => c.state === "next").slice(0, Math.max(1, Math.floor(most * 0.4)));
   const past = columns.filter((c) => c.state !== "next").slice(-(most - Math.max(1, next.length)));
   const shown = [...past, ...next];
@@ -193,7 +193,7 @@ export function Value({ text }: { text: string }) {
   return (
     <>
       {n}
-      {unit && <span className="ml-1 text-[0.5em] font-[450] tracking-normal">{unit}</span>}
+      {unit && <span className="unit ml-1 text-[0.5em] font-[450] tracking-normal">{unit}</span>}
     </>
   );
 }
@@ -202,8 +202,8 @@ function TowersDrawing({ columns, most, plate, className }: { columns: readonly 
   const { shown, past, places } = split(columns, most);
   const newest = shown.filter((c) => c.state !== "next").at(-1)?.id;
   return (
-    <div className={`relative ${className}`}>
-      <div className="grid h-full items-end" style={{ gridTemplateColumns: `repeat(${places}, minmax(0, 1fr))` }}>
+    <div className={`relative grid ${className}`}>
+      <div className="grid items-end" style={{ gridTemplateColumns: `repeat(${places}, minmax(0, 1fr))` }}>
         {shown.map((c, i) => {
           const colour = c.state === "waits" ? "var(--hot)" : c.state === "failed" ? "var(--red)" : c.id === newest && c.state === "garmin" ? "var(--hot)" : "var(--m1)";
           const count = c.lifted ? platesOf(c.lifted, plate) : 1;
@@ -355,15 +355,18 @@ export function TowersWords({ columns }: { columns: readonly Column[] }) {
 /** On its own page a workout that waits keeps its blue. The cloud over it says that the snow is still to come. */
 const alone = (state: DrawnState): DrawnState => (state === "waits" ? "left" : state);
 
-function OneDrawing({ sets, state, scale, wide, value }: { sets: DrawnSet[]; state: DrawnState; scale: Scale; wide: boolean; value: string | null }) {
+interface Weather {
+  kind: "snow" | "thunder";
+  lines: [string, string];
+}
+
+function OneDrawing({ sets, state, scale, wide, value, cloud }: { sets: DrawnSet[]; state: DrawnState; scale: Scale; wide: boolean; value: string | null; cloud?: Weather }) {
   const [w, height] = wide ? [1440, 440] : [390, 330];
   const box = { x0: wide ? 60 : 10, x1: wide ? 1380 : 380, height: height * 0.95 };
   const all = sets.length ? mountains(sets, { ...box, slope: wide ? 0.32 : 0.14, scale }) : hill(box);
   const top = [...all].sort((a, b) => b.h - a.h || b.x - a.x)[0];
-  // The words stand on the free side of the highest mountain.
-  const left = top.x / w > 0.8;
   return (
-    <div className={`relative ${wide ? "h-[clamp(280px,48svh,560px)] max-lg:hidden" : "h-[clamp(240px,38svh,340px)] lg:hidden"}`}>
+    <div className={`relative mt-6 ${wide ? "h-[clamp(280px,48svh,560px)] max-lg:hidden" : "h-[clamp(240px,38svh,340px)] lg:hidden"}`}>
       <svg viewBox={`0 0 ${w} ${height}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
         {state === "next" ? (
           <path d={outlinePath(all, height)} fill="none" stroke="var(--next)" strokeWidth={3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
@@ -373,24 +376,25 @@ function OneDrawing({ sets, state, scale, wide, value }: { sets: DrawnSet[]; sta
       </svg>
       {value && sets.length > 0 && (
         <div
-          className={`absolute whitespace-nowrap font-[650] ${wide ? "text-[22px]" : "text-[17px]"} ${left ? "-translate-x-full pr-4 lg:pr-7" : "pl-4 lg:pl-7"}`}
-          style={{ left: `${(top.x / w) * 100}%`, bottom: `calc(${(top.h / height) * 100}% - ${wide ? 40 : 28}px)` }}
+          className={`absolute -translate-x-1/2 whitespace-nowrap font-[650] ${wide ? "text-[22px]" : "text-[17px]"}`}
+          style={{ left: `clamp(48px, ${(top.x / w) * 100}%, calc(100% - 48px))`, bottom: `calc(${(top.h / height) * 100}% + 4px)` }}
         >
           {value}
         </div>
       )}
+      {/* The cloud keeps away from the highest mountain, so its weight can be read. */}
+      {cloud && <Cloud {...cloud} left={top.x / w > 0.5} />}
     </div>
   );
 }
 
 /** One workout. Every mountain is a set, from the first to the last. */
-export function OneWorkout({ sets, state, value, label, children }: { sets: DrawnSet[]; state: DrawnState; value: string | null; label: string; children?: React.ReactNode }) {
+export function OneWorkout({ sets, state, value, label, cloud }: { sets: DrawnSet[]; state: DrawnState; value: string | null; label: string; cloud?: Weather }) {
   const scale = scaleOf([sets]);
   return (
     <div role="img" aria-label={label} className="relative overflow-x-clip">
-      <OneDrawing sets={sets} state={state} scale={scale} value={value} wide />
-      <OneDrawing sets={sets} state={state} scale={scale} value={value} wide={false} />
-      {children}
+      <OneDrawing sets={sets} state={state} scale={scale} value={value} cloud={cloud} wide />
+      <OneDrawing sets={sets} state={state} scale={scale} value={value} cloud={cloud} wide={false} />
     </div>
   );
 }
@@ -425,9 +429,9 @@ const CLOUD = [
 const FLAKES = [[-0.9, 0.8], [-0.55, 1.15], [-0.2, 0.78], [0.1, 1.3], [0.42, 0.86], [0.8, 1.12], [-0.75, 1.5], [0.55, 1.55], [-0.1, 1.7]] as const;
 
 /** A cloud over one workout. Snow falls from the one that waits, and lightning from the one that failed. */
-export function Cloud({ kind, lines }: { kind: "snow" | "thunder"; lines: [string, string] }) {
+function Cloud({ kind, lines, left }: Weather & { left: boolean }) {
   return (
-    <svg viewBox="-160 -90 320 290" className="pointer-events-none absolute right-2 top-2 w-[170px] lg:right-[12%] lg:w-[330px]" aria-hidden="true">
+    <svg viewBox="-160 -90 320 290" className={`pointer-events-none absolute top-2 w-[170px] lg:w-[330px] ${left ? "left-2 lg:left-[12%]" : "right-2 lg:right-[12%]"}`} aria-hidden="true">
       {kind === "thunder" ? (
         <path d="M-12,48l44,0l-20,54l36,0l-76,88l20,-66l-32,0z" fill="var(--hot)" />
       ) : (

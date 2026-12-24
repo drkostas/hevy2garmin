@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { CandidatesList } from "@/components/candidates-list";
 import { DatabaseDownPage } from "@/components/database-down";
-import { Towers, TowersWords } from "@/components/look/pictures";
+import { split, Towers, TowersWords } from "@/components/look/pictures";
 import { Facts, NoDatabase, Nothing, Part, Scene } from "@/components/look/scene";
 import { WorkoutTable, type WorkoutLine } from "@/components/workout-table";
 import { getDb } from "@/lib/db";
@@ -123,7 +123,7 @@ export default async function WorkoutsPage() {
   const { voice, counts } = data;
   const columns = columnsOf(data.workouts.slice(0, 7), data.planned, voice);
   // A plate is a round number in the unit of the user, and the towers count in kilograms.
-  const plate = plateOf(columns.map((c) => weightFromKg(c.lifted ?? 0, voice.unit)));
+  const plate = plateOf(split(columns, 8).shown.map((c) => weightFromKg(c.lifted ?? 0, voice.unit)));
   const known = columns.some((c) => c.lifted !== null);
   return (
     <Scene

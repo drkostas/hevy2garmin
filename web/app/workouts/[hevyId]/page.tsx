@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { DatabaseDownPage } from "@/components/database-down";
 import { IntentLink } from "@/components/intent-link";
 import { HeartLine } from "@/components/look/heart-line";
-import { Cloud, OneWorkout, Value } from "@/components/look/pictures";
+import { OneWorkout, Value } from "@/components/look/pictures";
 import { Facts, NoDatabase, Part, Scene } from "@/components/look/scene";
 import { WorkoutFirst, WorkoutMore } from "@/components/workout-actions";
 import { getDb } from "@/lib/db";
@@ -89,6 +89,15 @@ export default async function WorkoutPage({ params }: { params: Promise<{ hevyId
   const item = { id: workout.id, kind: workout.kind, status: workout.status, garminId: workout.garminId };
   const resynced = resyncedLabel(workout.resyncedAt, (v) => formatWhen(v, timeZone));
 
+  const snowWords: [string, string] =
+    workout.kind === "pending"
+      ? ["On its way", "to Garmin"]
+      : next?.at
+        ? ["Next sync", `at ${next.at}`]
+        : plan?.enabled || plan?.serverSchedule
+          ? ["It goes with", "the next sync"]
+          : ["Press", "Send it now"];
+
   const facts = [
     best ? { name: best.name, value: <Value text={best.value} /> } : null,
     totals.sets ? { name: "Sets", value: totals.sets } : null,
@@ -108,12 +117,8 @@ export default async function WorkoutPage({ params }: { params: Promise<{ hevyId
           state={workout.state}
           value={best?.value ?? null}
           label={sets.length ? `${sets.length} sets as mountains, from the first to the last. The highest is ${best?.value}.` : "A plain hill, because the sets of this workout are not known here."}
-        >
-          {problem && <Cloud kind="thunder" lines={problem.lines} />}
-          {workout.state === "waits" && (
-            <Cloud kind="snow" lines={workout.kind === "pending" ? ["On its way", "to Garmin"] : next?.at ? ["Next sync", `at ${next.at}`] : plan?.enabled || plan?.serverSchedule ? ["It goes with", "the next sync"] : ["Press", "Send it now"]} />
-          )}
-        </OneWorkout>
+          cloud={problem ? { kind: "thunder", lines: problem.lines } : workout.state === "waits" ? { kind: "snow", lines: snowWords } : undefined}
+        />
       }
     >
       {sets.length > 0 && workout.exercises.length <= 10 && (

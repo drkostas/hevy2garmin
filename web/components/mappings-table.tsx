@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { categoryName } from "@/lib/garmin-categories";
+import { categoryName, garminExercise } from "@/lib/garmin-categories";
 
 interface Named {
   name: string;
@@ -50,8 +50,7 @@ export function MappingsTable({ builtin, custom }: { builtin: Named[]; custom: N
           <li key={e.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 py-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_auto]">
             <span className="min-w-0 font-[600]">{e.name}</span>
             <span className="text-soft max-md:col-start-1">
-              {categoryName(e.category)}
-              {e.subcategory ? `, number ${e.subcategory}` : ""}
+              {garminExercise(e.category, e.subcategory)}
               {e.own && <span className="font-[650] text-hot">, chosen by you</span>}
             </span>
             <button type="button" onClick={() => change(e)} aria-label={`Change the name of ${e.name}`} className="link min-h-[40px] max-md:col-start-2 max-md:row-span-2 max-md:row-start-1">

@@ -62,7 +62,7 @@ export function Facts({ facts }: { facts: ReadonlyArray<{ name: string; value: R
         {facts.map((f) => (
           <div key={f.name} className="flex items-baseline justify-between gap-4 py-1.5">
             <dt>{f.name}</dt>
-            <dd className="font-[650] tabular-nums">{f.value}</dd>
+            <dd className="font-[650] tabular-nums [&_.unit]:text-[0.85em]">{f.value}</dd>
           </div>
         ))}
       </dl>

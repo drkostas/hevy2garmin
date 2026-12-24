@@ -18,7 +18,7 @@ export function timeText(secs: number): string {
 export function bestText(best: Totals["best"], unit: WeightUnit): { value: string; name: string } | null {
   if (!best) return null;
   if (best.kind === "kg") return { value: weightText(best.value, unit), name: "Heaviest set" };
-  if (best.kind === "reps") return { value: `${number(best.value)} times`, name: "Longest set" };
+  if (best.kind === "reps") return { value: `${number(best.value)} times`, name: "Most in one set" };
   return { value: timeText(best.value), name: "Longest set" };
 }
 
