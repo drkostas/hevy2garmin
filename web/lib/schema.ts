@@ -106,15 +106,28 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
      uploaded_at TIMESTAMPTZ DEFAULT NOW(),
      PRIMARY KEY (hevy_id, media_url)
    )`,
+  // The exercises and sets of each workout (#918), so a page can show what was lifted without
+  // asking Hevy again. Web only. `exercises` holds the names Hevy uses, without the notes.
+  `CREATE TABLE IF NOT EXISTS hevy_workouts (
+     hevy_id TEXT PRIMARY KEY,
+     title TEXT,
+     start_time TIMESTAMPTZ,
+     end_time TIMESTAMPTZ,
+     routine_id TEXT,
+     exercises JSONB NOT NULL DEFAULT '[]',
+     hevy_updated_at TEXT,
+     saved_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     deleted_in_hevy_at TIMESTAMPTZ
+   )`,
 ];
 
 /**
- * Every table the web app creates: the nine the Python bootstrap creates, and
- * synced_media. The CI empty-database job asserts on them.
+ * Every table the web app creates: the nine the Python bootstrap creates,
+ * synced_media and hevy_workouts. The CI empty-database job asserts on them.
  */
 export const SCHEMA_TABLES = [
   "synced_workouts", "sync_log", "hr_cache", "pending_uploads", "platform_credentials",
-  "custom_mappings", "app_cache", "synced_routines", "routine_schedules", "synced_media",
+  "custom_mappings", "app_cache", "synced_routines", "routine_schedules", "synced_media", "hevy_workouts",
 ] as const;
 
 /** A raw-SQL runner: postgres.js `client.unsafe(text)`. */

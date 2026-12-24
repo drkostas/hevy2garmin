@@ -11,6 +11,7 @@ import { TITLE } from "@/lib/hevy-next";
 type Lift = PlanView["today"]["lifts"][number];
 
 const kg = (x: number) => `${Math.round(x * 10) / 10} kg`;
+const PROBLEM = { refused: "Hevy refused the key", silent: "Hevy did not answer", reading: "Your older workouts are still being read", off: "Keeping your sets is turned off in the settings" } as const;
 const CHANGE = { up: "More than last time", same: "Same as last time", down: "Less than last time", pause: "Same, after a long pause" } as const;
 
 const href = (workout: number | undefined, minutes: number | undefined) => {
@@ -75,7 +76,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         <p className="mt-1 text-sm text-text-secondary">About {today.minutes} minutes with the warm-up and the rests</p>
       </header>
 
-      {view.problem && <Notice>{view.problem === "refused" ? "Hevy refused the key" : "Hevy did not answer"}, so {view.logAt ? `the weights come from what it had on ${date.format(new Date(view.logAt))}` : "there are no weights yet"}.</Notice>}
+      {view.problem && <Notice>{PROBLEM[view.problem]}, so {view.logAt ? `the weights come from what it had on ${date.format(new Date(view.logAt))}` : "there are no weights yet"}.</Notice>}
 
       {isNext && view.hevy === "ready" && <p className="mb-4 text-sm text-text-secondary">It is in Hevy as the routine <strong className="text-text">{TITLE}</strong>.</p>}
       {isNext && view.hevy === "failed" && <Notice>Hevy did not take this workout yet. The page tries again by itself.</Notice>}

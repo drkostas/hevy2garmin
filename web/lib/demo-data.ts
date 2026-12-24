@@ -415,6 +415,7 @@ export interface DemoSettings {
   platforms: DemoPlatformRow[];
   config: DemoConfigEntry[];
   syncedCount: number;
+  keptSets: { enabled: boolean; complete: boolean; count: number };
 }
 
 export function demoSettings(): DemoSettings {
@@ -426,7 +427,7 @@ export function demoSettings(): DemoSettings {
   const config: DemoConfigEntry[] = Object.keys(CONFIG)
     .sort((a, b) => a.localeCompare(b))
     .map((key) => ({ key, value: CONFIG[key], updated_at: at.ago(CONNECTED_OFFSET_DAYS) }));
-  return { dbConfigured: true, platforms, config, syncedCount: totalSuccess() };
+  return { dbConfigured: true, platforms, config, syncedCount: totalSuccess(), keptSets: { enabled: true, complete: true, count: totalSuccess() } };
 }
 
 export interface DemoConnection {

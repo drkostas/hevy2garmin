@@ -1,21 +1,20 @@
 /**
- * The gym plan: a saved routine, the Hevy log it reads its weights from, and what the plan page shows.
+ * The gym plan: a saved routine, the workouts it reads its weights from, and what the plan page shows.
  *
  * The planning itself is in `hevy2garmin/planner`. This file only stores and loads, and `hevy-next` writes the
- * one routine in Hevy. The values live in app_cache: `gym_plan` holds the plan, `gym_log` the workouts,
- * `gym_hevy` the routine in Hevy and `hevy_exercises` Hevy's ids of the exercises.
+ * one routine in Hevy. The workouts come from `hevy_workouts` (lib/workout-sets.ts). The other values live in
+ * app_cache: `gym_plan` holds the plan, `gym_hevy` the routine in Hevy and `hevy_exercises` Hevy's ids of the exercises.
  */
 import { HevyAuthError, HevyClient } from "hevy2garmin";
 import { progress, replaceLift, replacements, swapReasons, today, type HevyWorkout, type Lift, type Routine, type SwapReason, type Today } from "hevy2garmin/planner";
 import { getDb } from "./db";
 import { sendNext, toHevy, turnOf, type NextState } from "./hevy-next";
 import { resolveHevyKey } from "./hevy-sync";
+import { loadSetsState, readWorkoutsStep, type WorkoutReader } from "./workout-sets";
 
 const hevy = (key: string) => new HevyClient(key, undefined, { callDelayMs: 150 });
 
 type Sql = ReturnType<typeof getDb>;
-export type LoggedWorkout = HevyWorkout & { id: string };
-export interface GymLog { /** Everything that Hevy had at this moment is in the log. */ at: string; workouts: LoggedWorkout[] }
 
 /** The weights come from the last 180 days, and the days above that cover a holiday. */
 const KEEP_DAYS = 240;
@@ -23,6 +22,8 @@ const KEEP_DAYS = 240;
 const FRESH_MS = 5 * 60_000;
 /** After an error the page waits this long before it asks again. */
 const RETRY_MS = 60_000;
+/** One call reads at most this many steps of a long history, which is 400 workouts. The next call goes on from there. */
+const STEPS = 8;
 const DAY = 86_400_000;
 
 const read = async <T>(sql: Sql, key: string): Promise<T | null> => ((await sql`SELECT value FROM app_cache WHERE key = ${key} LIMIT 1`)[0]?.value as T | undefined) ?? null;
@@ -31,60 +32,44 @@ const write = (sql: Sql, key: string, value: unknown) => sql`
   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
 `;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const keep = (w: any): LoggedWorkout => ({
-  id: String(w.id), start_time: w.start_time, end_time: w.end_time,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  exercises: (w.exercises ?? []).map((e: any) => ({ title: e.title, sets: (e.sets ?? []).map((s: any) => ({ type: s.type, weight_kg: s.weight_kg ?? null, reps: s.reps ?? null })) })),
-});
+/** The recent workouts that Hevy still has, the oldest first. */
+export async function recentWorkouts(sql: Sql, now = new Date()): Promise<HevyWorkout[]> {
+  const rows = await sql`
+    SELECT start_time, end_time, exercises FROM hevy_workouts
+    WHERE start_time >= ${new Date(now.getTime() - KEEP_DAYS * DAY).toISOString()}::timestamptz AND end_time IS NOT NULL AND deleted_in_hevy_at IS NULL
+    ORDER BY start_time`;
+  return rows.map((r) => ({ ...r, start_time: new Date(r.start_time).toISOString(), end_time: new Date(r.end_time).toISOString() }));
+}
 
-type LogClient = Pick<HevyClient, "getWorkouts" | "getWorkoutEventsSince">;
-
-/** The log with everything new from Hevy. The first call reads all recent workouts, and later calls only the changes. */
-export async function refreshLog(client: LogClient, old: GymLog | null, now = new Date()): Promise<GymLog> {
-  const at = now.toISOString(), oldest = now.getTime() - KEEP_DAYS * DAY;
-  const recent = (all: LoggedWorkout[]) => all.filter((w) => Date.parse(w.start_time) >= oldest).sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time));
-  if (old) {
-    const { events, truncated } = await client.getWorkoutEventsSince(old.at, { maxPages: 5 });
-    if (!truncated) {
-      const all = new Map(old.workouts.map((w) => [w.id, w]));
-      for (const e of [...events].reverse()) { // Hevy gives the newest first, and the newest has to win
-        if (e.type === "deleted") all.delete(String(e.id ?? e.workout?.id));
-        else if (e.workout?.id) all.set(String(e.workout.id), keep(e.workout));
-      }
-      return { at, workouts: recent([...all.values()]) };
-    }
-  }
-  const all: LoggedWorkout[] = [];
-  for (let page = 1; ; page++) {
-    const { workouts = [], page_count } = await client.getWorkouts(page, 10);
-    all.push(...workouts.map(keep));
-    if (!workouts.length || (page_count != null && page >= page_count) || workouts.every((w) => Date.parse(w.start_time) < oldest)) break;
-  }
-  return { at, workouts: recent(all) };
+/** Reads what is new in Hevy. Gives false when a long history is not read to its end yet. */
+export async function readNew(sql: Sql, client: WorkoutReader): Promise<boolean> {
+  for (let i = 0; i < STEPS; i++) if ((await readWorkoutsStep(sql, client)).complete) return true;
+  return false;
 }
 
 /** Only these words reach the page. The error's own text stays out, because it can hold a part of the request. */
-export type Problem = "refused" | "silent";
-export const problemOf = (err: unknown): Problem => (err instanceof HevyAuthError ? "refused" : "silent");
+export type Problem = "refused" | "silent" | "reading" | "off";
+export const problemOf = (err: unknown): "refused" | "silent" => (err instanceof HevyAuthError ? "refused" : "silent");
 let failed: { at: number; problem: Problem } | null = null;
 
-async function loadLog(sql: Sql): Promise<{ log: LoggedWorkout[]; at: string | null; problem: Problem | null }> {
-  const old = await read<GymLog>(sql, "gym_log");
-  if (old && Date.now() - Date.parse(old.at) < FRESH_MS) return { log: old.workouts, at: old.at, problem: null };
-  if (failed && Date.now() - failed.at < RETRY_MS) return { log: old?.workouts ?? [], at: old?.at ?? null, problem: failed.problem };
+async function loadLog(sql: Sql): Promise<{ log: HevyWorkout[]; at: string | null; problem: Problem | null }> {
+  const kept = async (problem: Problem | null) => ({ log: await recentWorkouts(sql), at: (await loadSetsState(sql)).readAt?.toISOString() ?? null, problem });
+  const { enabled, readAt } = await loadSetsState(sql);
+  if (!enabled) return kept("off");
+  if (readAt && Date.now() - readAt.getTime() < FRESH_MS) return kept(null);
+  if (failed && Date.now() - failed.at < RETRY_MS) return kept(failed.problem);
+  let problem: Problem | null;
   try {
     const key = await resolveHevyKey();
     if (!key) throw new Error("Hevy is not connected.");
-    const fresh = await refreshLog(hevy(key), old);
-    await write(sql, "gym_log", fresh);
+    problem = (await readNew(sql, hevy(key))) ? null : "reading";
     failed = null;
-    return { log: fresh.workouts, at: fresh.at, problem: null };
   } catch (err) {
     // The plan is still useful in a gym without a connection to Hevy, so the page shows it and says how old the log is.
-    failed = { at: Date.now(), problem: problemOf(err) };
-    return { log: old?.workouts ?? [], at: old?.at ?? null, problem: failed.problem };
+    problem = problemOf(err);
+    failed = { at: Date.now(), problem };
   }
+  return kept(problem);
 }
 
 export interface PlanView {
