@@ -40,6 +40,17 @@ describe("demo data reads as current whenever it is read", () => {
     expect(d.garminConnected).toBe(true);
   });
 
+  it("the dashboard's sync log is the ten newest runs, newest on top (#891)", () => {
+    const log = demoDashboard().syncLog;
+    const ages = log.map((e) => Date.now() - new Date(e.time).getTime());
+    // The newest sample run is one day back. A list that starts weeks back holds the oldest runs.
+    expect(ages[0]).toBeLessThan(2 * DAY);
+    expect(ages).toEqual([...ages].sort((a, b) => a - b));
+    // Like rows of a real table, a later run has a higher id.
+    const ids = log.map((e) => e.id);
+    expect(ids).toEqual([...ids].sort((a, b) => b - a));
+  });
+
   it("status holds 8 recent and a non-zero week", () => {
     const s = demoStatus();
     expect(s.recent).toHaveLength(8);

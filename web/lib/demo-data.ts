@@ -85,23 +85,26 @@ interface LogSeed {
   trigger: string;
 }
 
-/** sync_log, in insert order (id ascending), matching seed-demo.sql. */
+/**
+ * sync_log, in insert order (id ascending), matching seed-demo.sql. The oldest run comes first, so a
+ * later run has a higher id, as in a real table. The page shows the ten highest ids (#891).
+ */
 const SYNC_LOG: LogSeed[] = [
-  { id: 1, offsetDays: 1, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
-  { id: 2, offsetDays: 2, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
-  { id: 3, offsetDays: 3, synced: 2, skipped: 0, failed: 0, trigger: "manual" },
-  { id: 4, offsetDays: 4, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
-  { id: 5, offsetDays: 5, synced: 1, skipped: 1, failed: 0, trigger: "cron" },
-  { id: 6, offsetDays: 6, synced: 1, skipped: 0, failed: 0, trigger: "auto" },
-  { id: 7, offsetDays: 8, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
+  { id: 1, offsetDays: 28, synced: 2, skipped: 0, failed: 0, trigger: "cron" },
+  { id: 2, offsetDays: 24, synced: 3, skipped: 0, failed: 1, trigger: "manual" },
+  { id: 3, offsetDays: 20, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
+  { id: 4, offsetDays: 16, synced: 2, skipped: 1, failed: 0, trigger: "auto" },
+  { id: 5, offsetDays: 14, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
+  { id: 6, offsetDays: 12, synced: 3, skipped: 0, failed: 0, trigger: "manual" },
+  { id: 7, offsetDays: 10, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
   { id: 8, offsetDays: 9, synced: 2, skipped: 0, failed: 1, trigger: "manual" },
-  { id: 9, offsetDays: 10, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
-  { id: 10, offsetDays: 12, synced: 3, skipped: 0, failed: 0, trigger: "manual" },
-  { id: 11, offsetDays: 14, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
-  { id: 12, offsetDays: 16, synced: 2, skipped: 1, failed: 0, trigger: "auto" },
-  { id: 13, offsetDays: 20, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
-  { id: 14, offsetDays: 24, synced: 3, skipped: 0, failed: 1, trigger: "manual" },
-  { id: 15, offsetDays: 28, synced: 2, skipped: 0, failed: 0, trigger: "cron" },
+  { id: 9, offsetDays: 8, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
+  { id: 10, offsetDays: 6, synced: 1, skipped: 0, failed: 0, trigger: "auto" },
+  { id: 11, offsetDays: 5, synced: 1, skipped: 1, failed: 0, trigger: "cron" },
+  { id: 12, offsetDays: 4, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
+  { id: 13, offsetDays: 3, synced: 2, skipped: 0, failed: 0, trigger: "manual" },
+  { id: 14, offsetDays: 2, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
+  { id: 15, offsetDays: 1, synced: 1, skipped: 0, failed: 0, trigger: "cron" },
 ];
 
 /** custom_mappings, matching seed-demo.sql. */
