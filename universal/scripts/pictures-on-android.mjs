@@ -63,9 +63,10 @@ const nodes = (xml) =>
   (xml.match(/<node [^>]*>/g) ?? []).map((n) => {
     const value = (name) => plain(new RegExp(` ${name}="([^"]*)"`).exec(n)?.[1] ?? "");
     const [x1, y1, x2, y2] = value("bounds").match(/\d+/g).map(Number);
-    return { text: value("text") || value("content-desc"), x: (x1 + x2) >> 1, y: (y1 + y2) >> 1 };
+    return { id: value("resource-id"), text: value("text") || value("content-desc"), x: (x1 + x2) >> 1, y: (y1 + y2) >> 1 };
   });
 const texts = (xml) => nodes(xml).map((n) => n.text).filter(Boolean);
+const tap = ({ x, y }) => shell(`input tap ${x} ${y}`);
 
 async function until(what, seconds, check) {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(1000)) {
@@ -74,7 +75,7 @@ async function until(what, seconds, check) {
   }
   await picture("failed");
   writeFileSync(`${OUT}/failed.xml`, await screen());
-  writeFileSync(`${OUT}/failed-log.txt`, await shell("logcat -d -s ReactNativeJS:V AndroidRuntime:E | tail -200"));
+  writeFileSync(`${OUT}/failed-log.txt`, await shell("logcat -d -s ReactNativeJS:V AndroidRuntime:E ActivityManager:I ActivityTaskManager:I | tail -300"));
   throw new Error(`${what} was not there after ${seconds} seconds. The app asked for ${[...asked].join(", ") || "nothing"}`);
 }
 
@@ -82,7 +83,7 @@ async function until(what, seconds, check) {
 async function keep(name, expected) {
   let last = "";
   const xml = await until(`${name} with ${expected.join(", ")}`, 120, async () => {
-    const now = await screen();
+    const now = await front();
     // A style can turn a label into capitals, so the case does not count.
     const all = texts(now).join("\n").toLowerCase();
     const ready = now !== "" && now === last && expected.every((t) => all.includes(t.toLowerCase()));
@@ -94,7 +95,16 @@ async function keep(name, expected) {
   console.log(`${name}: ${texts(xml).length} texts`);
 }
 
-const start = () => shell(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${APP}`);
+const start = () => shell(`am start -W ${APP}`);
+/** The screen once the app is on it. A fresh emulator is slow, and its home screen can stop answering and cover the app. */
+async function front() {
+  const xml = await screen();
+  const wait = nodes(xml).find((n) => n.id === "android:id/aerr_wait");
+  if (wait) await tap(wait);
+  else if (xml && !xml.includes(`package="${APP}"`)) console.log(`the app is not in front, start again. ${(await start()).replaceAll("\n", " ")}`);
+  else return xml;
+  return "";
+}
 const demo = (command) => shell(`am broadcast -a com.android.systemui.demo -e command ${command}`);
 
 // The same status bar in every picture.
@@ -106,8 +116,8 @@ await start();
 for (const [name, tab, expected] of SCREENS) {
   // A screen can repeat the name of its tab in a title, and the tab bar is the lowest place it stands.
   const button = await until(`the tab ${tab}`, 180, async () =>
-    nodes(await screen()).filter((n) => n.text === tab || n.text.startsWith(`${tab},`)).sort((a, b) => b.y - a.y)[0]);
-  await shell(`input tap ${button.x} ${button.y}`);
+    nodes(await front()).filter((n) => n.text === tab || n.text.startsWith(`${tab},`)).sort((a, b) => b.y - a.y)[0]);
+  await tap(button);
   await keep(name, expected);
 }
 
