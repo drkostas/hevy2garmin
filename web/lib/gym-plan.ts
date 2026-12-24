@@ -80,6 +80,7 @@ export interface PlanView {
   hevy: "off" | "ready" | "waiting" | "failed" | "gone";
 }
 
+const hevyOf = (state: NextState | null): PlanView["hevy"] => (!state?.on ? "off" : state.gone ? "gone" : state.failed ? "failed" : state.id ? "ready" : "waiting");
 const chosen = (state: NextState | null, turn: string) => (state?.time?.turn === turn ? state.time.minutes : undefined);
 
 export async function loadPlan(options: { minutes?: number; workout?: number } = {}): Promise<PlanView | null> {
@@ -90,7 +91,7 @@ export async function loadPlan(options: { minutes?: number; workout?: number } =
   const minutes = workout === p.next ? mine : options.minutes;
   return {
     today: today(routine, log, { now: new Date().toISOString(), minutes, workout }), next: p.next, row: routine.workouts.map((w, i) => ({ name: w.name, last: p.last[i] ?? null })), logAt: at, problem,
-    minutes: mine ?? null, hevy: !state?.on ? "off" : state.gone ? "gone" : state.failed ? "failed" : state.id ? "ready" : "waiting",
+    minutes: mine ?? null, hevy: hevyOf(state),
   };
 }
 
@@ -135,15 +136,33 @@ export const pushNext = (): Promise<boolean> => inTurn(async () => {
   }
 });
 
-/** Saves the time for the next workout, or goes back to the planned time with null, and brings Hevy up to date. */
-export async function savePlanTime(minutes: number | null): Promise<boolean> {
-  await inTurn(async () => {
-    const sql = getDb(), [routine, state] = await Promise.all([read<Routine>(sql, "gym_plan"), read<NextState>(sql, "gym_hevy")]);
-    if (!routine) return;
-    const time = minutes === null ? undefined : { turn: turnOf(progress(routine, (await loadLog(sql)).log)), minutes };
-    await write(sql, "gym_hevy", { ...(state ?? { on: false }), time });
+/** What another program needs to ask the user about the time of the next workout, and to see that an answer arrived. */
+export interface NextTime { turn: string; name: string; minutes: number | null; hevy: PlanView["hevy"] }
+
+export async function nextTime(): Promise<NextTime | null> {
+  const sql = getDb(), routine = await read<Routine>(sql, "gym_plan");
+  if (!routine) return null;
+  // The log is read first, because a newly logged workout ends the turn that the saved time belongs to.
+  const p = progress(routine, (await loadLog(sql)).log), state = await read<NextState>(sql, "gym_hevy");
+  return { turn: turnOf(p), name: routine.workouts[p.next]!.name, minutes: chosen(state, turnOf(p)) ?? null, hevy: hevyOf(state) };
+}
+
+/**
+ * Saves the time for the next workout, or goes back to the planned time with null, and brings Hevy up to date.
+ * With `turn` it saves only when that workout is still the next one, so a late answer never changes the workout after it.
+ */
+export async function savePlanTime(minutes: number | null, turn?: string): Promise<"saved" | "waiting" | "over"> {
+  const over = await inTurn(async () => {
+    const sql = getDb(), routine = await read<Routine>(sql, "gym_plan");
+    if (!routine) return true;
+    const now = turnOf(progress(routine, (await loadLog(sql)).log));
+    if (turn !== undefined && turn !== now) return true;
+    const state = await read<NextState>(sql, "gym_hevy");
+    await write(sql, "gym_hevy", { ...(state ?? { on: false }), time: minutes === null ? undefined : { turn: now, minutes } });
+    return false;
   });
-  return pushNext();
+  if (over) return "over";
+  return (await pushNext()) ? "saved" : "waiting";
 }
 
 /** Creates the routine again after the user deleted it in Hevy and changed their mind. */
