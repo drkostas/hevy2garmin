@@ -122,7 +122,7 @@ export default async function SetupPage() {
       {!data.dbConfigured && <NoDatabase>Set it first, because the connections are kept there.</NoDatabase>}
       {/* On a wide screen the two apps stand under their mountains. On a phone the timezone comes
           last, because the two connections matter first (#639). */}
-      <div className="grid gap-x-10 gap-y-12 px-6 pt-10 md:grid-cols-3 md:px-[10.7%] md:pt-11">
+      <div className="grid gap-x-10 gap-y-12 px-6 pb-14 pt-10 md:grid-cols-3 md:px-[10.7%] md:pt-11">
         <Side title="Hevy" under={hevy ? since(data.hevy) : "Paste the key from your Hevy settings"}>
           <Opened label={hevy ? "Change the key" : "Connect Hevy"} first={!hevy}>
             <ConnectHevy connected={hevy} />

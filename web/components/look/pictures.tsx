@@ -399,10 +399,13 @@ export function OneWorkout({ sets, state, value, label, cloud }: { sets: DrawnSe
   );
 }
 
+/** The free part at each side of an outline. The foot of the first and the last mountain stands in it. */
+const SIDE = 0.05;
+
 /** The outline of one routine, for a row or a card. */
 export function Outline({ sets, scale, className, stroke = "var(--next)" }: { sets: DrawnSet[]; scale: Scale; className: string; stroke?: string }) {
   const [w, h] = [370, 170];
-  const all = sets.length ? mountains(sets, { x0: 0, x1: w, height: h * 0.98, slope: 0.3, scale }) : hill({ x0: 0, x1: w, height: h });
+  const all = sets.length ? mountains(sets, { x0: w * SIDE, x1: w * (1 - SIDE), height: h * 0.98, slope: 0.3, scale }) : hill({ x0: 0, x1: w, height: h });
   return (
     <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={`block overflow-visible ${className}`} aria-hidden="true">
       <path d={outlinePath(all, h)} fill="none" stroke={stroke} strokeWidth={2.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
@@ -417,7 +420,7 @@ export function summit(sets: DrawnSet[], scale: Scale): { left: number; top: num
   sets.forEach((s, i) => {
     if (share(s, scale) > share(sets[at], scale)) at = i;
   });
-  return { left: (at + 0.5) / sets.length, top: 1 - 0.98 * (0.09 + 0.91 * share(sets[at], scale)) };
+  return { left: SIDE + ((1 - 2 * SIDE) * (at + 0.5)) / sets.length, top: 1 - 0.98 * (0.09 + 0.91 * share(sets[at], scale)) };
 }
 
 const CLOUD = [

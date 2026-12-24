@@ -128,7 +128,7 @@ export default async function WorkoutsPage() {
   return (
     <Scene
       title="What you lifted"
-      under={known ? `One plate is ${plate.toLocaleString("en-US")} ${voice.unit}, and an empty tower is a workout that is still ahead.` : "Each workout becomes a tower of plates here."}
+      under={known ? `One plate is ${plate.toLocaleString("en-US")} ${voice.unit}${columns.some((c) => c.state === "next") ? ", and an empty tower is a workout that is still ahead" : ""}.` : "Each workout becomes a tower of plates here."}
       picture={columns.length > 0 && <Towers columns={columns} plate={weightToKg(plate, voice.unit)} label="The last workouts as towers of plates" />}
     >
       {!data.dbConfigured && <NoDatabase />}

@@ -68,11 +68,11 @@ function Card({ r, scale, today, open }: { r: BoardRoutine; scale: Scale; today:
   return (
     <li className="relative flex items-end justify-between gap-4 border-b-2 border-ink pt-5 max-md:min-h-[104px] md:flex-col-reverse md:items-stretch md:justify-end md:gap-0 md:border-0 md:pt-0">
       <div className="flex min-w-0 items-start gap-3 pb-4 max-md:self-center max-md:pb-2 md:justify-between md:gap-5 md:pb-10 md:pt-6 md:text-on">
-        <span aria-hidden="true" className={`mt-[7px] h-3 w-3 shrink-0 rounded-full md:hidden ${next ? "bg-hot" : "border-2 border-ink"}`} />
+        <span aria-hidden="true" className={`mt-[7px] h-3 w-3 shrink-0 rounded-full md:hidden ${words.alarm ? "bg-red" : next ? "bg-hot" : "border-2 border-ink"}`} />
         <div className="min-w-0">
           <h2 className="line-clamp-2 text-[19px] leading-tight md:text-[23px]">{name}</h2>
           {next && <p className="mt-1 text-[16px] md:hidden">{next}</p>}
-          <p className={`mt-1 text-[16px] leading-snug md:text-[17px] ${words.alarm ? "font-[650] max-md:text-red md:text-alarm" : ""} ${next && !words.alarm ? "max-md:hidden" : ""}`}>{words.text}</p>
+          <p className={`mt-1 text-[16px] leading-snug md:text-[17px] ${words.alarm ? "font-[650] md:text-alarm" : ""} ${next && !words.alarm ? "max-md:hidden" : ""}`}>{words.text}</p>
         </div>
         <button
           type="button"
