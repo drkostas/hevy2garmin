@@ -95,13 +95,18 @@ async function keep(name, expected) {
   console.log(`${name}: ${texts(xml).length} texts`);
 }
 
-const start = () => shell(`am start -W ${APP}`);
+/** Names the activity, because Android does not find an Expo app's by the package alone. */
+async function start() {
+  const said = (await shell(`am start -W -n ${APP}/.MainActivity 2>&1`)).replaceAll("\n", " ");
+  if (said.includes("Error")) throw new Error(`the app did not start. ${said}`);
+  return said;
+}
 /** The screen once the app is on it. A fresh emulator is slow, and its home screen can stop answering and cover the app. */
 async function front() {
   const xml = await screen();
   const wait = nodes(xml).find((n) => n.id === "android:id/aerr_wait");
   if (wait) await tap(wait);
-  else if (xml && !xml.includes(`package="${APP}"`)) console.log(`the app is not in front, start again. ${(await start()).replaceAll("\n", " ")}`);
+  else if (xml && !xml.includes(`package="${APP}"`)) console.log(`the app is not in front, start again. ${await start()}`);
   else return xml;
   return "";
 }
