@@ -20,7 +20,7 @@ import { promisify } from "node:util";
 import { answers } from "./pictures-data.ts";
 
 const OUT = process.env.OUT ?? "app-pictures";
-const APP = JSON.parse(readFileSync(new URL("../app.json", import.meta.url), "utf8")).expo.android.package;
+const { name: NAME, android: { package: APP } } = JSON.parse(readFileSync(new URL("../app.json", import.meta.url), "utf8")).expo;
 mkdirSync(OUT, { recursive: true });
 
 // Each screen, the tab that opens it, and texts that only this screen shows once its data is there.
@@ -101,12 +101,19 @@ async function start() {
   if (said.includes("Error")) throw new Error(`the app did not start. ${said}`);
   return said;
 }
-/** The screen once the app is on it. A fresh emulator is slow, and its home screen can stop answering and cover the app. */
+/**
+ * The screen once the app is on it. A fresh emulator is slow, and its home screen can stop answering
+ * and cover the app with a message. That one is closed, because it would come back after "Wait".
+ */
 async function front() {
   const xml = await screen();
-  const wait = nodes(xml).find((n) => n.id === "android:id/aerr_wait");
-  if (wait) await tap(wait);
-  else if (xml && !xml.includes(`package="${APP}"`)) console.log(`the app is not in front, start again. ${await start()}`);
+  const all = nodes(xml);
+  const press = (id) => all.find((n) => n.id === `android:id/${id}`);
+  const stuck = press("alertTitle")?.text;
+  if (stuck && press("aerr_wait")) {
+    console.log(stuck);
+    await tap(press(stuck.startsWith(NAME) ? "aerr_wait" : "aerr_close"));
+  } else if (xml && !xml.includes(`package="${APP}"`)) console.log(`the app is not in front, start again. ${await start()}`);
   else return xml;
   return "";
 }
