@@ -38,7 +38,8 @@ for (const { size, width, height } of SCREENS) {
       }
       await test.step("one workout, from the list", async () => {
         await page.goto("/workouts");
-        await page.locator('main a[href^="/workouts/"]').first().click();
+        // The list is drawn twice, for a wide screen and for a phone, and the page shows one.
+        await page.locator('main a[href^="/workouts/"]:visible').first().click();
         await expect(page).toHaveURL(/\/workouts\/.+/);
         await look("workout");
       });
