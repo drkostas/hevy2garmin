@@ -272,6 +272,17 @@ describe("proxy: DEMO_MODE makes an unconfigured deploy browsable (#634)", () =>
     expect(res.status).toBe(403);
   });
 
+  it("lets the CDN hold sample data, and never an answer about one visitor (#909)", async () => {
+    const cdn = async (path: string) => (await proxy(req(path))).headers.get("Vercel-CDN-Cache-Control");
+    expect(await cdn("/api/workouts")).toContain("max-age");
+    for (const path of ["/api/try/me", "/api/try/hevy", "/api/try/hevy/back?code=c&state=s"]) expect(await cdn(path)).toBeNull();
+  });
+
+  it("lets a visitor use the try-out routes, and only those (#909)", async () => {
+    expect(passedThrough(await proxy(req("/api/try/send", {}, "POST")))).toBe(true);
+    expect((await proxy(req("/api/tryout", {}, "POST"))).status).toBe(403);
+  });
+
   it("leaves a deployment with no DEMO_MODE refusing, as #550 asks", async () => {
     delete process.env.DEMO_MODE;
     const res = await proxy(req("/dashboard"));

@@ -177,12 +177,14 @@ const STATIC_PREFIX = /^\/(_next|favicon|manifest|icons|robots|sitemap)/;
    every mutating /api call instead of 30 route-level checks, of which exactly
    one existed. Signing in and out stays allowed so the demo can be browsed. */
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const DEMO_ALLOWED = ["/api/login", "/api/logout", "/api/client-error"];
+// The try-out routes (#909) change nothing here: they write only to the visitor's own Garmin account.
+const DEMO_ALLOWED = ["/api/login", "/api/logout", "/api/client-error", "/api/try"];
 // In the demo these read-only API answers are fixed sample data, so Vercel's CDN
 // can hold them and a page view need not re-invoke a function. These few are left
 // out: cron must run, session-epoch/login/logout are auth, version must stay fresh
-// so a redeploy check is not masked, and client-error only takes POSTs.
-const DEMO_UNCACHED = ["/api/cron", "/api/session-epoch", "/api/login", "/api/logout", "/api/version", "/api/client-error"];
+// so a redeploy check is not masked, client-error only takes POSTs, and an answer of
+// /api/try belongs to one visitor, so a shared copy would show it to the next one.
+const DEMO_UNCACHED = ["/api/cron", "/api/session-epoch", "/api/login", "/api/logout", "/api/version", "/api/client-error", "/api/try"];
 const DEMO_API_CDN = "max-age=21600, stale-while-revalidate=86400";
 function demoMode(): boolean {
   const v = (process.env.DEMO_MODE ?? "").trim().toLowerCase();
