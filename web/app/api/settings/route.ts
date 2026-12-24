@@ -47,7 +47,9 @@ function clampInt(v: unknown, lo: number, hi: number): number | undefined {
  */
 function sanitise(key: string, raw: Obj): Obj {
   const out: Obj = {};
-  if (key === "auto_sync") {
+  if (key === "display_units") {
+    if (raw.weight === "lb" || raw.weight === "kg") out.weight = raw.weight;
+  } else if (key === "auto_sync") {
     if ("enabled" in raw) out.enabled = Boolean(raw.enabled);
     if ("interval_minutes" in raw) {
       const n = Number(raw.interval_minutes);
@@ -80,7 +82,7 @@ function sanitise(key: string, raw: Obj): Obj {
   } else if (key === "user_profile") {
     if ("weight_kg" in raw) {
       const w = Number(raw.weight_kg);
-      if (Number.isFinite(w) && w > 0 && w < 500) out.weight_kg = Math.round(w * 10) / 10;
+      if (Number.isFinite(w) && w > 0 && w < 500) out.weight_kg = Math.round(w * 1000) / 1000;   // 3 dp, so a weight entered in pounds reads back unchanged
     }
     if ("birth_year" in raw) {
       const n = clampInt(raw.birth_year, 1900, 2025);
@@ -123,7 +125,7 @@ function sanitise(key: string, raw: Obj): Obj {
   return out;
 }
 
-const EDITABLE = ["auto_sync", "hr_fusion", "workout_photos", "merge_settings", "user_profile", "timing", "sync_window"];
+const EDITABLE = ["auto_sync", "hr_fusion", "workout_photos", "merge_settings", "user_profile", "timing", "sync_window", "display_units"];
 
 export async function POST(request: Request) {
   // Gate only when a password is configured (prod). With no password set the app

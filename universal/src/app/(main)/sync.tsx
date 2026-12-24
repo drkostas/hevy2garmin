@@ -1,20 +1,16 @@
 import { RefreshControl, ScrollView, View } from "react-native";
-import { Text, Card, Badge, ProgressBar, Sparkline } from "soma-style";
+import { Text, Card, Badge, Sparkline } from "soma-style";
 import { useHevyStatus, usePullRefresh } from "../../lib/api";
+import { ServerError } from "../../components/server-error";
+import { workoutBadge, workoutLine } from "../../lib/workout-text";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function fmtDate(iso: string): string {
-  const d = new Date(iso);
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
-}
-
-/** hevy2garmin sync dashboard — live from the soma DB via /api/hevy/status. */
+/** The state of the sync, from /api/hevy/status. What the server did not say is left out. */
 export default function SyncScreen() {
   const { data, error, refetch } = useHevyStatus();
   const { refreshing, onRefresh } = usePullRefresh(refetch);
   const recent = data?.recent ?? [];
   // recent is newest-first; a sparkline reads oldest→newest.
-  const kcalSeries = [...recent].reverse().map((w) => w.kcal);
+  const kcalSeries = [...recent].reverse().map((w) => w.calories);
 
   return (
     <ScrollView
@@ -25,15 +21,15 @@ export default function SyncScreen() {
       <View className="w-full max-w-2xl gap-4">
         <View className="flex-row items-center gap-2">
           <Text variant="title">Sync status</Text>
-          <Badge
-            label={data?.garminConnected ? "Garmin connected" : "Garmin offline"}
-            tone={data?.garminConnected ? "success" : "danger"}
-          />
+          {data ? (
+            <Badge
+              label={data.garminConnected ? "Garmin connected" : "Garmin offline"}
+              tone={data.garminConnected ? "success" : "danger"}
+            />
+          ) : null}
         </View>
 
-        {error ? (
-          <Card><Text variant="body" className="text-danger">API: {error} — is soma running on :3456?</Text></Card>
-        ) : null}
+        <ServerError error={error} />
 
         {/* Connection cards */}
         <View className="flex-row gap-3">
@@ -42,14 +38,14 @@ export default function SyncScreen() {
             <Text variant="title" className={data?.hevyConnected ? "text-teal" : "text-text-muted"}>
               {data?.hevyConnected ? "Connected" : "—"}
             </Text>
-            <Text variant="micro">{recent.length} recent workouts</Text>
+            <Text variant="micro">{data ? `${recent.length} recent workouts` : "Workout source"}</Text>
           </Card>
           <Card className="flex-1 gap-1">
             <Text variant="eyebrow">Garmin</Text>
             <Text variant="title" className={data?.garminConnected ? "text-teal" : "text-text-muted"}>
               {data?.garminConnected ? "Connected" : "—"}
             </Text>
-            <Text variant="micro">FIT upload active</Text>
+            <Text variant="micro">FIT upload target</Text>
           </Card>
         </View>
 
@@ -57,13 +53,12 @@ export default function SyncScreen() {
         <Card className="gap-3">
           <Text variant="eyebrow">Synced to Garmin</Text>
           <View className="flex-row items-end gap-2">
-            <Text variant="display">{data ? data.totalSynced : "…"}</Text>
+            <Text variant="display">{data ? data.totalSynced : error ? "—" : "…"}</Text>
             <Text variant="title" className="text-text-muted">workouts all-time</Text>
           </View>
-          <ProgressBar pct={1} color="#6ad4a0" />
-          <Text variant="caption" className="text-text-secondary">
-            {data?.syncedThisWeek ?? 0} this week · every workout uploaded to Garmin
-          </Text>
+          {data ? (
+            <Text variant="caption" className="text-text-secondary">{data.syncedThisWeek} in the last 7 days</Text>
+          ) : null}
         </Card>
 
         {/* Recent-workout calorie trend */}
@@ -82,16 +77,14 @@ export default function SyncScreen() {
         {/* Latest few — full list is on History */}
         <View className="gap-2">
           <Text variant="eyebrow">Latest</Text>
-          {recent.slice(0, 3).map((w, i) => (
-            <Card key={`${w.title}-${w.date}-${i}`} className="gap-2">
+          {recent.slice(0, 3).map((w) => (
+            <Card key={w.hevy_id} className="gap-2">
               <View className="flex-row items-center justify-between">
                 <View className="flex-1 pr-2">
-                  <Text variant="body" className="text-text" numberOfLines={1}>{w.title}</Text>
-                  <Text variant="micro">
-                    {fmtDate(w.date)} · {w.kcal} kcal · {w.exercises} ex · {w.sets} sets
-                  </Text>
+                  <Text variant="body" className="text-text" numberOfLines={1}>{w.title || "Untitled workout"}</Text>
+                  <Text variant="micro">{workoutLine(w)}</Text>
                 </View>
-                <Badge label={w.synced ? "Synced" : w.status} tone={w.synced ? "success" : "warm"} />
+                <Badge {...workoutBadge(w.status)} />
               </View>
             </Card>
           ))}

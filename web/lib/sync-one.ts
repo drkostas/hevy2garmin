@@ -30,13 +30,15 @@ import {
 import type { GarminClient } from "garmin-auth";
 import { getGarminClient } from "./garmin-upload";
 import { fetchAllWorkouts, type HevyWorkout } from "./hevy-sync";
-import { hrDepsFor, type HrWorkout } from "./hr-store";
+import { hrDepsFor } from "./hr-store";
 import { postgresSyncStore } from "./sync-store";
 import { loadSyncSettings, loadSyncStartDate } from "./sync-settings";
 import { parseStartDate, withinSyncWindow } from "./sync-window";
 import type { Sql } from "./pending-store";
 import { withGarminLocalDates } from "./garmin-local-dates";
 import { photoActivityId, syncWorkoutPhotos } from "./workout-photos";
+import { loadWeightUnit } from "./weight-unit-settings";
+import { descriptionInWeightUnit } from "./workout-description";
 
 export type {
   CandidateWorkout,
@@ -67,37 +69,68 @@ function bindSync(sql: Sql, options: SyncOneOptions) {
   let client: Promise<GarminClient> | null = null;
   const garminClient = () => (client ??= clientFactory());
   let gateway: Promise<GarminGateway> | null = null;
-  const fetchWorkouts = options.fetchWorkouts ?? (() => fetchAllWorkouts());
+  // The start date is passed down so the Hevy fetch can stop paging at it
+  // instead of walking the whole history on every call. The test seam ignores it.
+  const fetchWorkouts: (stopBefore: Date | null) => Promise<HevyWorkout[]> =
+    options.fetchWorkouts ?? ((stopBefore) => fetchAllWorkouts(undefined, { stopBefore }));
 
   // The engine asks for a backup by workout id, and rebasing one needs the
   // workout's start and end. The fetch is the only place both are in hand, so
   // the list is kept as it goes past.
-  const seen = new Map<string, HrWorkout>();
+  const seen = new Map<string, HevyWorkout>();
+  const store = postgresSyncStore(sql);
+  let describingId = options.targetHevyId;
+  let pendingWorkout: Record<string, unknown> | undefined;
 
   const deps: SyncDeps = {
-    store: postgresSyncStore(sql),
+    store: {
+      ...store,
+      // The engine rechecks the chosen ID before every live sync/resync.
+      // Bind the note to that exact workout, not another session with the
+      // same title or a weight that happens to round to the same kg value.
+      isSynced: (id) => { describingId = id; pendingWorkout = undefined; return store.isSynced(id); },
+      getPending: async (id) => {
+        const pending = await store.getPending(id);
+        describingId = id;
+        const source = pending?.payload?.workout;
+        pendingWorkout = source && typeof source === "object" && !Array.isArray(source) ? source as Record<string, unknown> : undefined;
+        return pending;
+      },
+    },
     // Built once, lazily: the dry-run/no-candidate paths never log in to Garmin.
-    gateway: () => (gateway ??= garminClient().then(garminGateway).then(withGarminLocalDates)),
+    gateway: () => (gateway ??= garminClient().then(garminGateway).then(withGarminLocalDates).then((g) => ({
+      ...g,
+      describe: async (id, description) => {
+        const unit = await loadWeightUnit(sql);
+        if (unit === "kg") return g.describe(id, description);
+        // Recovery uses the durable payload that generated its description.
+        const workout = (describingId ? seen.get(describingId) : undefined) ?? pendingWorkout;
+        if (!workout) throw new Error("The source workout is unavailable for formatting its weight units.");
+        return g.describe(id, descriptionInWeightUnit(description, workout, unit));
+      },
+    }))),
     fetchWorkouts: async () => {
-      const all = await fetchWorkouts();
       // Applied HERE, before the engine sees the list, so listCandidates and
       // syncOneWorkout both honour it without being told and without the engine
       // needing a release (#647).
       //
       // Not for a resync. The date chooses which workouts are sync candidates,
       // and a resync's workout is already synced, possibly before the date was
-      // set. Hiding it would leave the engine nothing to resync from.
+      // set. Hiding it would leave the engine nothing to resync from, so a
+      // resync also fetches the full history.
       const startDate =
         options.targetActivityId != null
           ? null
           : parseStartDate(await loadSyncStartDate(sql).catch(() => null));
+      const all = await fetchWorkouts(startDate);
       const workouts = withinSyncWindow(all, startDate);
-      // The HR backup is looked up by id against the FULL list on purpose: a
-      // workout outside the window is not a candidate, but one that was synced
-      // before the window was set still has heart rate worth finding.
+      // The HR backup is looked up by id against everything fetched, not just
+      // the window. With a start date the fetch stops near it, so older
+      // workouts are absent here; they are not candidates, and a resync (the
+      // path that reaches back past the date) fetches without the date.
       for (const w of all) {
         const id = String((w as { id?: unknown }).id ?? "");
-        if (id) seen.set(id, w as HrWorkout);
+        if (id) seen.set(id, w);
       }
       return workouts;
     },

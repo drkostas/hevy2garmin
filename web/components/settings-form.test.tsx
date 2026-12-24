@@ -48,3 +48,12 @@ describe("SettingsForm: Sync workout photos", () => {
     expect(checkbox(html, "Sync workout photos")).not.toMatch(/checked/);
   });
 });
+
+describe("SettingsForm: weight units", () => {
+  // Every sync honours the saved unit now, the scheduled one too (#874).
+  it("says the unit applies to future syncs, with no exception for a schedule", () => {
+    const html = renderToStaticMarkup(<SettingsForm {...props(true)} />);
+    expect(html).toContain("Save to apply to future syncs and resyncs.");
+    expect(html).not.toContain("kilograms.");
+  });
+});

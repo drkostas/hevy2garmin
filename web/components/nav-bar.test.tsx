@@ -1,0 +1,38 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+
+type LinkProps = { href: string; prefetch?: boolean | null; children?: React.ReactNode } & Record<string, unknown>;
+const links: LinkProps[] = [];
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard", useRouter: () => ({}) }));
+vi.mock("next/link", () => ({
+  default: (props: LinkProps) => {
+    links.push(props);
+    return <a href={props.href}>{props.children}</a>;
+  },
+}));
+
+import { NavBar } from "./nav-bar";
+
+/** Every page carries the menu, so a link that fetches on its own is a request on every visit (#872). */
+describe("NavBar", () => {
+  beforeEach(() => {
+    links.length = 0;
+    renderToStaticMarkup(<NavBar />);
+  });
+
+  it("draws the logo, and the seven pages in the top and the bottom bar", () => {
+    expect(links).toHaveLength(15);
+    expect(new Set(links.map((l) => l.href)).size).toBe(7);
+  });
+
+  it("no link fetches its page before someone reaches for it", () => {
+    expect(links.filter((l) => l.prefetch !== false).map((l) => l.href)).toEqual([]);
+  });
+
+  it("every link listens for the pointer, the focus and a touch", () => {
+    for (const l of links) {
+      for (const on of ["onMouseEnter", "onFocus", "onTouchStart"]) expect(l[on], `${l.href} ${on}`).toBeTypeOf("function");
+    }
+  });
+});

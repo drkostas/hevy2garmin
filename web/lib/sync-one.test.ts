@@ -16,14 +16,14 @@ const h = vi.hoisted(() => ({
   },
   ps: { isSynced: vi.fn(async (_id: string, _sql: unknown) => false) },
   getGarminClient: vi.fn(async () => ({ name: "healed-client" }) as unknown as GarminClient),
-  fetchAllWorkouts: vi.fn(async () => [{ id: "hevy-1" }] as unknown[]),
+  fetchAllWorkouts: vi.fn(async (..._a: unknown[]) => [{ id: "hevy-1" }] as unknown[]),
   syncWorkoutPhotos: vi.fn(async (_o: unknown) => ({ uploaded: 0, skipped: 0 })),
 }));
 vi.mock("hevy2garmin", async (importOriginal) => ({ ...(await importOriginal<object>()), ...h.engine }));
 vi.mock("./pending-store", () => h.ps);
 vi.mock("./db", () => ({ getDb: () => ({}) }));
 vi.mock("./garmin-upload", () => ({ getGarminClient: () => h.getGarminClient() }));
-vi.mock("./hevy-sync", () => ({ fetchAllWorkouts: () => h.fetchAllWorkouts() }));
+vi.mock("./hevy-sync", () => ({ fetchAllWorkouts: (...a: unknown[]) => h.fetchAllWorkouts(...a) }));
 vi.mock("./workout-photos", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   syncWorkoutPhotos: (o: unknown) => h.syncWorkoutPhotos(o),
@@ -182,6 +182,24 @@ describe("sync start date", () => {
 
   it("hides workouts from before the date", async () => {
     expect((await fetchWith("2026-09-01")).map((w) => w.id)).toEqual(["new"]);
+  });
+
+  it("passes the date to the Hevy fetch so it can stop paging there", async () => {
+    // Without this the fetch walks the whole history (about a minute for a few
+    // hundred workouts) on every view that lists candidates.
+    const sql = makeSql({ sync_window: { start_date: "2026-09-01" } }) as never;
+    await buildSyncDeps(sql).fetchWorkouts();
+    expect(h.fetchAllWorkouts).toHaveBeenCalledWith(undefined, { stopBefore: new Date("2026-09-01T00:00:00.000Z") });
+  });
+
+  it("asks for the full history when no date is set, and for a resync", async () => {
+    await buildSyncDeps(makeSql() as never).fetchWorkouts();
+    const sql = makeSql({ sync_window: { start_date: "2026-09-01" } }) as never;
+    await buildSyncDeps(sql, { targetActivityId: 4242 }).fetchWorkouts();
+    expect(h.fetchAllWorkouts.mock.calls).toEqual([
+      [undefined, { stopBefore: null }],
+      [undefined, { stopBefore: null }],
+    ]);
   });
 
   it("keeps everything when no date is set", async () => {

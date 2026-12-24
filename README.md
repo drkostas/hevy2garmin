@@ -8,6 +8,7 @@
   <a href="https://github.com/drkostas/hevy2garmin/actions/workflows/ci.yml"><img src="https://github.com/drkostas/hevy2garmin/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://pypi.org/project/hevy2garmin/"><img src="https://img.shields.io/pypi/v/hevy2garmin" alt="PyPI"></a>
   <a href="https://pypi.org/project/hevy2garmin/"><img src="https://img.shields.io/pypi/pyversions/hevy2garmin" alt="Python"></a>
+  <a href="https://github.com/drkostas/soma"><img src="https://img.shields.io/badge/part%20of-soma-77c8d1" alt="part of soma"></a>
 </p>
 
 > **0.12.0:** the Python dashboard is gone. The dashboard is the Next.js app in `web/` (Root Directory `web` on Vercel); the PyPI package is the CLI and is deprecated with an end date of **2026-10-31** (#515).
@@ -15,6 +16,10 @@
 
 <p align="center">
   Sync your <a href="https://hevyapp.com">Hevy</a> gym workouts to <a href="https://connect.garmin.com">Garmin Connect</a> with correct exercise names, sets, reps, weights, calorie estimation, and optional heart rate overlay from your Garmin watch.
+</p>
+
+<p align="center">
+  hevy2garmin is part of <a href="https://github.com/drkostas/soma">soma</a>, a self-hosted dashboard for Garmin, Hevy and Strava data.
 </p>
 
 <p align="center">
@@ -631,6 +636,12 @@ To test the Postgres backend locally:
 pip install -e ".[dev,cloud]"
 DATABASE_URL=postgresql://user:pass@localhost:5432/hevy2garmin pytest tests/ -v
 ```
+
+## Related projects
+
+- [soma](https://github.com/drkostas/soma) is a self-hosted dashboard for Garmin, Hevy and Strava data.
+- [macro-engine](https://github.com/drkostas/macro-engine) is a self-hosted nutrition tracker.
+- [garmin-auth](https://github.com/drkostas/garmin-auth) signs in to Garmin Connect and keeps the tokens fresh.
 
 ## License
 

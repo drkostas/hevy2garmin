@@ -1,0 +1,27 @@
+name: app-pictures
+
+# Keeps a picture of every screen of the Android app with example data. It takes about half an hour, so
+# it runs only when the app changes, and by hand.
+on:
+  pull_request:
+    paths:
+      - "universal/**"
+      - "!universal/**/*.md"
+      - ".github/workflows/app-pictures.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-pictures-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Pictures of the Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: drkostas/soma-style/app-pictures@22e02d33911bb4d7dae42a8c9636ec92985982b5

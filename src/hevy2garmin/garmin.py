@@ -546,10 +546,26 @@ def unschedule_workout(client: Garmin, scheduled_id: int | str) -> None:
     logger.info("  Unscheduled Garmin calendar entry %s", scheduled_id)
 
 
+KG_PER_LB = 0.45359237
+
+
+def _weight_text(weight_kg: float, unit: str) -> str:
+    """A weight as the description shows it, the same characters as the web dashboard writes."""
+    if unit == "lb":
+        return f"{weight_kg / KG_PER_LB:.1f} lbs"
+    return f"{weight_kg:.1f}kg"
+
+
 def generate_description(
-    workout: dict, calories: int | None = None, avg_hr: int | None = None
+    workout: dict,
+    calories: int | None = None,
+    avg_hr: int | None = None,
+    weight_unit: str = "kg",
 ) -> str:
-    """Generate a text description for a gym workout."""
+    """Generate a text description for a gym workout.
+
+    ``weight_unit`` is the saved display unit. "lb" writes pounds, anything else kilograms.
+    """
     lines: list[str] = []
     title = workout.get("title", "Workout")
     duration_s = 0
@@ -607,7 +623,7 @@ def generate_description(
                     top_weight = max(weights) if weights else 0
                     top_reps = max(reps) if reps else 0
                     lines.append(
-                        f"• {name}: {len(working)} {n_label} · {top_weight:.1f}kg × {top_reps}"
+                        f"• {name}: {len(working)} {n_label} · {_weight_text(top_weight, weight_unit)} × {top_reps}"
                     )
             elif warmup:
                 s_label = "set" if len(warmup) == 1 else "sets"

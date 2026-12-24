@@ -1,21 +1,16 @@
 import { RefreshControl, ScrollView, View } from "react-native";
 import { Text, Card, Badge, Sparkline } from "soma-style";
 import { useHevyStatus, usePullRefresh } from "../../lib/api";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function fmtDate(iso: string): string {
-  const d = new Date(iso);
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
-}
+import { ServerError } from "../../components/server-error";
+import { workoutBadge, workoutLine } from "../../lib/workout-text";
 
 /** Full synced-workout history — every recent Hevy → Garmin upload. */
 export default function HistoryScreen() {
   const { data, error, refetch } = useHevyStatus();
   const { refreshing, onRefresh } = usePullRefresh(refetch);
   const recent = data?.recent ?? [];
-  const kcalSeries = [...recent].reverse().map((w) => w.kcal);
-  const totalKcal = recent.reduce((s, w) => s + (w.kcal || 0), 0);
-  const totalSets = recent.reduce((s, w) => s + (w.sets || 0), 0);
+  const kcalSeries = [...recent].reverse().map((w) => w.calories);
+  const totalKcal = recent.reduce((s, w) => s + w.calories, 0);
 
   return (
     <ScrollView
@@ -26,9 +21,7 @@ export default function HistoryScreen() {
       <View className="w-full max-w-2xl gap-4">
         <Text variant="headline">History</Text>
 
-        {error ? (
-          <Card><Text variant="body" className="text-danger">API: {error} — is soma running on :3456?</Text></Card>
-        ) : null}
+        <ServerError error={error} />
 
         {/* Rollup + calorie trend */}
         {kcalSeries.length >= 2 ? (
@@ -37,7 +30,6 @@ export default function HistoryScreen() {
               {[
                 ["Workouts", `${recent.length}`],
                 ["Total kcal", totalKcal.toLocaleString()],
-                ["Total sets", `${totalSets}`],
               ].map(([label, val]) => (
                 <View key={label} className="items-center gap-0.5">
                   <Text variant="micro" className="text-text-muted">{label}</Text>
@@ -51,16 +43,14 @@ export default function HistoryScreen() {
 
         {/* Full list */}
         <View className="gap-2">
-          {recent.map((w, i) => (
-            <Card key={`${w.title}-${w.date}-${i}`} className="gap-2">
+          {recent.map((w) => (
+            <Card key={w.hevy_id} className="gap-2">
               <View className="flex-row items-center justify-between">
                 <View className="flex-1 pr-2">
-                  <Text variant="body" className="text-text" numberOfLines={1}>{w.title}</Text>
-                  <Text variant="micro">
-                    {fmtDate(w.date)} · {w.kcal} kcal · {w.exercises} ex · {w.sets} sets
-                  </Text>
+                  <Text variant="body" className="text-text" numberOfLines={1}>{w.title || "Untitled workout"}</Text>
+                  <Text variant="micro">{workoutLine(w)}</Text>
                 </View>
-                <Badge label={w.synced ? "Synced" : w.status} tone={w.synced ? "success" : "warm"} />
+                <Badge {...workoutBadge(w.status)} />
               </View>
             </Card>
           ))}

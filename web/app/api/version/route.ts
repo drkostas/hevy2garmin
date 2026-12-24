@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getVersionInfo } from "@/lib/version";
 
 /**
  * GET /api/version — which build this deployment is serving.
@@ -27,21 +28,5 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export function GET() {
-  const commit =
-    process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.HEVY2GARMIN_COMMIT_SHA ?? null;
-  return NextResponse.json({
-    commit,
-    short: commit ? commit.slice(0, 7) : null,
-    ref: process.env.VERCEL_GIT_COMMIT_REF ?? null,
-    env: process.env.VERCEL_ENV ?? "self-hosted",
-    // Says where the answer came from rather than inventing one. Off Vercel
-    // there is no commit to read, and a caller comparing this against upstream
-    // has to tell "serving something old" apart from "cannot tell", because
-    // only one of those is a problem.
-    source: process.env.VERCEL_GIT_COMMIT_SHA
-      ? "vercel"
-      : process.env.HEVY2GARMIN_COMMIT_SHA
-        ? "env"
-        : "unknown",
-  });
+  return NextResponse.json(getVersionInfo());
 }

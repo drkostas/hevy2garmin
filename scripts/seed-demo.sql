@@ -34,21 +34,21 @@ INSERT INTO synced_workouts (hevy_id, garmin_activity_id, title, synced_at, calo
 -- ── sync_log (15 rows) ────────────────────────────────────────────────────────
 
 INSERT INTO sync_log (time, synced, skipped, failed, trigger) VALUES
-(NOW() - INTERVAL '1 day', 1, 0, 0, 'cron'),
-(NOW() - INTERVAL '2 days', 1, 0, 0, 'cron'),
-(NOW() - INTERVAL '3 days', 2, 0, 0, 'manual'),
-(NOW() - INTERVAL '4 days', 1, 0, 0, 'cron'),
-(NOW() - INTERVAL '5 days', 1, 1, 0, 'cron'),
-(NOW() - INTERVAL '6 days', 1, 0, 0, 'auto'),
-(NOW() - INTERVAL '8 days', 1, 0, 0, 'cron'),
-(NOW() - INTERVAL '9 days', 2, 0, 1, 'manual'),
-(NOW() - INTERVAL '10 days', 1, 0, 0, 'cron'),
-(NOW() - INTERVAL '12 days', 3, 0, 0, 'manual'),
-(NOW() - INTERVAL '14 days', 1, 0, 0, 'cron'),
-(NOW() - INTERVAL '16 days', 2, 1, 0, 'auto'),
-(NOW() - INTERVAL '20 days', 1, 0, 0, 'cron'),
+(NOW() - INTERVAL '28 days', 2, 0, 0, 'cron'),
 (NOW() - INTERVAL '24 days', 3, 0, 1, 'manual'),
-(NOW() - INTERVAL '28 days', 2, 0, 0, 'cron');
+(NOW() - INTERVAL '20 days', 1, 0, 0, 'cron'),
+(NOW() - INTERVAL '16 days', 2, 1, 0, 'auto'),
+(NOW() - INTERVAL '14 days', 1, 0, 0, 'cron'),
+(NOW() - INTERVAL '12 days', 3, 0, 0, 'manual'),
+(NOW() - INTERVAL '10 days', 1, 0, 0, 'cron'),
+(NOW() - INTERVAL '9 days', 2, 0, 1, 'manual'),
+(NOW() - INTERVAL '8 days', 1, 0, 0, 'cron'),
+(NOW() - INTERVAL '6 days', 1, 0, 0, 'auto'),
+(NOW() - INTERVAL '5 days', 1, 1, 0, 'cron'),
+(NOW() - INTERVAL '4 days', 1, 0, 0, 'cron'),
+(NOW() - INTERVAL '3 days', 2, 0, 0, 'manual'),
+(NOW() - INTERVAL '2 days', 1, 0, 0, 'cron'),
+(NOW() - INTERVAL '1 day', 1, 0, 0, 'cron');
 
 
 -- ── custom_mappings (5 rows) ──────────────────────────────────────────────────

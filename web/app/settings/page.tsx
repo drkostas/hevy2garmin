@@ -5,10 +5,13 @@ import { DatabaseDownPage } from "@/components/database-down";
 import { ifNoTable } from "@/lib/missing-table";
 import { SettingsForm } from "@/components/settings-form";
 import { DangerZone } from "@/components/danger-zone";
+import { WeightConverter } from "@/components/weight-converter";
 import { SessionsCard } from "@/components/sessions-card";
 import { ScanDuplicates } from "@/components/scan-duplicates";
 import { serverSyncSchedule } from "@/lib/server-schedule";
+import { weightUnit } from "@/lib/weight-units";
 
+import { displayZone, formatWhen } from "@/lib/display-time";
 import { connection } from "next/server";
 
 // Self-hosted, this reads Postgres per request and renders dynamically. The public
@@ -42,7 +45,7 @@ interface SettingsData {
 const EMPTY: SettingsData = { dbConfigured: false, platforms: [], config: [], syncedCount: 0 };
 
 // The user-editable config the Python app persists to app_cache (config.py).
-const CONFIG_KEYS = ["user_profile", "timing", "hr_fusion", "workout_photos", "merge_settings", "auto_sync", "sync_window"];
+const CONFIG_KEYS = ["user_profile", "timing", "hr_fusion", "workout_photos", "merge_settings", "auto_sync", "sync_window", "display_units"];
 
 async function loadSettings(): Promise<SettingsData> {
   if (demoMode()) return demoSettings();
@@ -95,19 +98,6 @@ async function loadSettings(): Promise<SettingsData> {
   }
 }
 
-function fmtDate(value: string | null): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 function titleCase(key: string): string {
   return key
     .split("_")
@@ -147,6 +137,8 @@ export default async function SettingsPage() {
   const workoutPhotos = cfg("workout_photos");
   const merge = cfg("merge_settings");
   const profile = cfg("user_profile");
+  // The times on this page are in the zone saved in that profile (#882).
+  const zone = displayZone(profile.timezone);
   const timing = cfg("timing");
   const syncWindow = cfg("sync_window");
   const numOrNull = (v: unknown): number | null => (v == null || v === "" ? null : Number(v));
@@ -201,10 +193,10 @@ export default async function SettingsPage() {
                       <StatusPill status={p.status} />
                     </td>
                     <td className="whitespace-nowrap px-4 py-2 tabular-nums text-text-muted">
-                      {fmtDate(p.connected_at)}
+                      {formatWhen(p.connected_at, zone)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2 tabular-nums text-text-muted">
-                      {fmtDate(p.expires_at)}
+                      {formatWhen(p.expires_at, zone)}
                     </td>
                   </tr>
                 ))}
@@ -226,6 +218,7 @@ export default async function SettingsPage() {
           photosEnabled={workoutPhotos.enabled == null ? true : Boolean(workoutPhotos.enabled)}
           mergeWatchStrategy={String(merge.merge_watch_strategy ?? "merge")}
           weightKg={numOrNull(profile.weight_kg)}
+          weightUnit={weightUnit(cfg("display_units").weight)}
           birthYear={numOrNull(profile.birth_year)}
           sex={profile.sex != null ? String(profile.sex) : null}
           vo2max={numOrNull(profile.vo2max)}
@@ -241,6 +234,8 @@ export default async function SettingsPage() {
           restBetweenSetsSeconds={numOrNull(timing.rest_between_sets_seconds)}
           restBetweenExercisesSeconds={numOrNull(timing.rest_between_exercises_seconds)}
         />
+        {/* Outside the form, so Enter in the converter doesn't save the settings. */}
+        <WeightConverter />
       </section>
 
       {/* All stored config (read-only reference) */}
@@ -262,7 +257,7 @@ export default async function SettingsPage() {
                     {titleCase(c.key)}
                   </h3>
                   <span className="text-xs text-text-muted">
-                    {fmtDate(c.updated_at)}
+                    {formatWhen(c.updated_at, zone)}
                   </span>
                 </div>
                 <dl className="space-y-1">

@@ -4,6 +4,7 @@ export * from "./unmapped";
 export * from "./exercise-categories";
 export * from "./fit";
 export * from "./hevy";
+export * from "./hevy-oauth";
 export * from "./garmin";
 export * from "./sync";
 export * from "./match";

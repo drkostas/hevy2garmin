@@ -24,7 +24,7 @@ export async function POST() {
     const raw = (await client.connectapi("/userprofile-service/userprofile/user-settings")) as { userData?: Record<string, unknown> };
     const u = raw?.userData ?? {};
     const patch: Record<string, unknown> = {};
-    const w = Number(u.weight); if (Number.isFinite(w) && w > 0) patch.weight_kg = Math.round(w / 100) / 10;   // grams → kg, 1 dp
+    const w = Number(u.weight); if (Number.isFinite(w) && w > 0) patch.weight_kg = Math.round(w) / 1000;   // grams → kg, 3 dp like /api/settings
     const bd = typeof u.birthDate === "string" ? u.birthDate.slice(0, 4) : ""; if (/^\d{4}$/.test(bd)) patch.birth_year = Number(bd);
     const g = typeof u.gender === "string" ? u.gender.toLowerCase() : ""; if (g === "male" || g === "female") patch.sex = g;
     const v = Number(u.vo2MaxRunning); if (Number.isFinite(v) && v > 0) patch.vo2max = Math.round(v * 10) / 10;
