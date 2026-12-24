@@ -1,5 +1,6 @@
 export * from "./types";
 export * from "./store";
+export * from "./memory-store";
 export * from "./gateway";
 export * from "./dedup";
 export * from "./description";
