@@ -6,7 +6,8 @@
  * change them. They last an hour at most. The refresh tokens that Hevy and Garmin also give are dropped
  * at once, so nothing here can use an account after that hour, and no token is ever written to a log.
  *
- * It is on only in demo mode and only when the app's credentials from Hevy's developer portal are set.
+ * It is on only in demo mode, with the app's credentials from Hevy's developer portal and with the name
+ * and address that the privacy notice (/privacy) gives.
  * A deployment that belongs to one person never has these routes.
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
@@ -30,11 +31,18 @@ const COOKIE_PATH = `${BASE_PATH}/api/try`;
 /** Browsers drop a cookie over 4096 bytes without a word, so a longer one is refused here. */
 const COOKIE_LIMIT = 3900;
 
-/** The app's credentials at Hevy, or null when the page is off. */
+/** Who answers for the privacy notice, and an email or https address where a visitor reaches them. */
+export function noticeBy(): { name: string; contact: string } | null {
+  const name = process.env.PRIVACY_NOTICE_NAME?.trim();
+  const contact = process.env.PRIVACY_NOTICE_CONTACT?.trim() ?? "";
+  return name && /^(https:\/\/\S+|[^\s@]+@[^\s@]+)$/.test(contact) ? { name, contact } : null;
+}
+
+/** The app's credentials at Hevy, or null when the page is off. It stays off until the notice can say who answers for it. */
 export function tryApp(): HevyOAuthApp | null {
   const clientId = process.env.HEVY_OAUTH_CLIENT_ID?.trim();
   const clientSecret = process.env.HEVY_OAUTH_CLIENT_SECRET?.trim();
-  return demoMode() && clientId && clientSecret ? { clientId, clientSecret } : null;
+  return demoMode() && clientId && clientSecret && noticeBy() ? { clientId, clientSecret } : null;
 }
 
 const keyOf = (app: HevyOAuthApp) => createHash("sha256").update(`try-page:${app.clientSecret}`).digest();

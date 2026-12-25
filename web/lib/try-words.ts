@@ -50,7 +50,7 @@ export function offeredFacts(w: OfferedWorkout, locale?: string, timeZone?: stri
   return [
     Number.isNaN(start.getTime())
       ? null
-      : start.toLocaleString(locale, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone }),
+      : start.toLocaleString(locale, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone }),
     count(w.exercises, "exercise"),
     count(w.sets, "set"),
     minutes > 0 ? `${minutes} min` : null,

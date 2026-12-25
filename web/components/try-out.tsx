@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ActionRow } from "@/components/action-row";
 import { ConnectGarmin } from "@/components/connect-garmin";
 import { CableCar } from "@/components/look/pictures";
 import { Nothing, Part, Scene, Side } from "@/components/look/scene";
@@ -51,6 +52,7 @@ export function TryOut({ directLogin }: { directLogin: boolean }) {
 
   const hevy = who.hevy !== null;
   const { garmin, workouts } = who;
+  const both = hevy && garmin;
   const choice = workouts.find((w) => w.id === chosen) ?? workouts[0];
 
   async function send() {
@@ -62,7 +64,7 @@ export function TryOut({ directLogin }: { directLogin: boolean }) {
       const d = await ask<Sent>("/api/try/send", { id: choice.id });
       if (d.ok && d.status) setSent({ status: d.status, url: d.url ?? null, title: choice.title });
       else {
-        if (d.code === "hevy") setWho(NOBODY);
+        if (d.code === "hevy") return ended(d.error ?? NO_ANSWER);
         if (d.code === "garmin") setWho((w) => ({ ...w, garmin: false }));
         setError(d.error ?? NO_ANSWER);
       }
@@ -86,6 +88,49 @@ export function TryOut({ directLogin }: { directLogin: boolean }) {
     }
   }
 
+  function ended(why: string) {
+    setWho(NOBODY);
+    setError(why);
+  }
+  function signedIn() {
+    setError(null);
+    setWho((w) => ({ ...w, garmin: true }));
+  }
+
+  const keeps = "No workout and no password stays here, and a sign-in ends by itself within an hour.";
+
+  const last = hevy && (
+    <Part title={sent ? "Your last workouts in Hevy" : "Which one should go?"}>
+      {workouts.length === 0 ? (
+        <Nothing>Hevy shows no workout in this account yet. Log one in the Hevy app and open this page again.</Nothing>
+      ) : (
+        // A fieldset is as wide as its longest line unless it is told otherwise.
+        <fieldset className="rows min-w-0 max-w-[760px]" disabled={sending}>
+          <legend className="sr-only">Your last workouts in Hevy</legend>
+          {workouts.map((w) => (
+            <label key={w.id} className="flex cursor-pointer items-center gap-4 py-3.5">
+              <input
+                type="radio"
+                name="workout"
+                className="size-5 flex-none cursor-pointer appearance-none rounded-full border-2 border-soft checked:border-[6px] checked:border-hot"
+                checked={w.id === choice?.id}
+                onChange={() => {
+                  setChosen(w.id);
+                  setSent(null);
+                  setError(null);
+                }}
+              />
+              <span className="min-w-0">
+                <span className="block truncate font-[600]">{w.title}</span>
+                <span className="block text-[15px] text-soft">{offeredFacts(w)}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </Part>
+  );
+
   return (
     <Scene
       {...tryTitle(who, sending, sent)}
@@ -95,7 +140,7 @@ export function TryOut({ directLogin }: { directLogin: boolean }) {
             Open it on Garmin
           </a>
         ) : (
-          hevy && garmin && choice && !sent && (
+          both && choice && !sent && (
             <div className="first">
               <button type="button" className="btn" disabled={sending} onClick={send}>
                 {sending ? "Sending" : "Send it to Garmin"}
@@ -112,59 +157,52 @@ export function TryOut({ directLogin }: { directLogin: boolean }) {
         </p>
       )}
 
-      <div className="grid gap-x-10 gap-y-12 px-6 pt-10 md:grid-cols-3 md:px-[10.7%] md:pt-11">
-        <Side title="Hevy" under={hevy ? "Signed in" : "Hevy asks you if this page may read your workouts"}>
-          {!hevy && (
-            <a href={withBasePath("/api/try/hevy")} className="btn w-full md:w-[200px]">
-              Sign in with Hevy
-            </a>
-          )}
-        </Side>
-        <Side title="Garmin" under={garmin ? "Signed in" : hevy ? "So your workout can go to your account" : "Comes after Hevy"} className="md:order-3">
-          {hevy && !garmin && (
-            <Opened label="Sign in to Garmin" first>
-              <ConnectGarmin connected={false} directLogin={directLogin} visitor={{ onSuccess: () => { setError(null); setWho((w) => ({ ...w, garmin: true })); }, onHevyEnded: () => { setWho(NOBODY); setError("Sign in with Hevy again."); } }} />
-            </Opened>
-          )}
-        </Side>
-        <Side title="What stays here" under="No workout and no password. Both sign-ins end by themselves within an hour." className="md:order-2">
-          {hevy && (
-            <button type="button" className="ghost w-full md:w-[200px]" disabled={sending} onClick={leave}>
-              End them now
-            </button>
-          )}
-        </Side>
-      </div>
-
-      {hevy && (
-        <Part title={sent ? "Your last workouts in Hevy" : "Which one should go?"}>
-          {workouts.length === 0 ? (
-            <Nothing>Hevy shows no workout in this account yet. Log one in the Hevy app and open this page again.</Nothing>
-          ) : (
-            <fieldset className="rows max-w-[760px]" disabled={sending}>
-              <legend className="sr-only">Your last workouts in Hevy</legend>
-              {workouts.map((w) => (
-                <label key={w.id} className="flex cursor-pointer items-center gap-4 py-3.5">
-                  <input
-                    type="radio"
-                    name="workout"
-                    className="size-5 flex-none accent-hot"
-                    checked={w.id === choice?.id}
-                    onChange={() => {
-                      setChosen(w.id);
-                      setSent(null);
-                      setError(null);
-                    }}
-                  />
-                  <span className="min-w-0">
-                    <span className="block truncate font-[600]">{w.title}</span>
-                    <span className="block text-[15px] text-soft">{offeredFacts(w)}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          )}
-        </Part>
+      {both ? (
+        <>
+          {last}
+          <section className="edge pt-12">
+            <div className="rows max-w-[760px]">
+              <ActionRow
+                title="You are signed in to Hevy and Garmin"
+                buttons={
+                  <button type="button" className="ghost" disabled={sending} onClick={leave}>
+                    End both now
+                  </button>
+                }
+              >
+                {keeps}
+              </ActionRow>
+            </div>
+          </section>
+        </>
+      ) : (
+        <>
+          {/* On a wide screen the two apps stand under their mountains. */}
+          <div className="grid gap-x-10 gap-y-12 px-6 pt-10 md:grid-cols-3 md:px-[10.7%] md:pt-11">
+            <Side title="Hevy" under={hevy ? "Signed in" : "Hevy asks you if this page may read your workouts"}>
+              {!hevy && (
+                <a href={withBasePath("/api/try/hevy")} className="btn w-full md:w-[200px]">
+                  Sign in with Hevy
+                </a>
+              )}
+            </Side>
+            <Side title="Garmin" under={hevy ? "So your workout can go to your account" : "Comes after Hevy"} className="md:order-3">
+              {hevy && (
+                <Opened label="Sign in to Garmin" first>
+                  <ConnectGarmin connected={false} directLogin={directLogin} visitor={{ onSuccess: signedIn, onHevyEnded: () => ended("Sign in with Hevy again.") }} />
+                </Opened>
+              )}
+            </Side>
+            <Side title="What stays here" under={keeps} className="md:order-2">
+              {hevy && (
+                <button type="button" className="ghost w-full md:w-[200px]" onClick={leave}>
+                  End it now
+                </button>
+              )}
+            </Side>
+          </div>
+          {last}
+        </>
       )}
 
       <Part title="For every workout, without a press">

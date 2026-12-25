@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { seal, tooMany, tryApp, unseal } from "./try-out";
+import { noticeBy, seal, tooMany, tryApp, unseal } from "./try-out";
 
 const APP = { clientId: "app-1", clientSecret: "the-secret" };
 const HOUR = 3_600_000;
@@ -8,6 +8,8 @@ beforeEach(() => {
   vi.stubEnv("DEMO_MODE", "true");
   vi.stubEnv("HEVY_OAUTH_CLIENT_ID", APP.clientId);
   vi.stubEnv("HEVY_OAUTH_CLIENT_SECRET", APP.clientSecret);
+  vi.stubEnv("PRIVACY_NOTICE_NAME", "Sam Example");
+  vi.stubEnv("PRIVACY_NOTICE_CONTACT", "privacy@example.org");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -20,6 +22,19 @@ describe("tryApp", () => {
     vi.stubEnv("DEMO_MODE", "false");
     expect(tryApp()).toBeNull();
   });
+});
+
+it("the page stays off until the privacy notice can say who answers for it and where", () => {
+  expect(noticeBy()).toEqual({ name: "Sam Example", contact: "privacy@example.org" });
+  vi.stubEnv("PRIVACY_NOTICE_CONTACT", "https://example.org/contact");
+  expect(tryApp()).toEqual(APP);
+  for (const contact of ["", "ask me", "http://example.org", "javascript:alert(1)"]) {
+    vi.stubEnv("PRIVACY_NOTICE_CONTACT", contact);
+    expect(tryApp(), contact).toBeNull();
+  }
+  vi.stubEnv("PRIVACY_NOTICE_CONTACT", "privacy@example.org");
+  vi.stubEnv("PRIVACY_NOTICE_NAME", " ");
+  expect(tryApp()).toBeNull();
 });
 
 describe("the seal", () => {

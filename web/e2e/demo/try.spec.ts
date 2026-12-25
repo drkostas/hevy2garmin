@@ -76,7 +76,7 @@ for (const { size, width, height } of SCREENS) {
       await look("4-sent");
       expect(state.asked.filter((a) => a.path === "/api/try/send").map((a) => a.body)).toEqual([{ id: "w2" }]);
 
-      await page.getByRole("button", { name: "End them now" }).click();
+      await page.getByRole("button", { name: "End both now" }).click();
       await title("Try it with your own workout");
       expect.soft(errors, "errors on the page").toEqual([]);
     });
@@ -106,7 +106,9 @@ test("the real first step leads to Hevy, with this site as the way back", async 
   const to = new URL(res.headers().location);
   expect(`${to.origin}${to.pathname}`).toBe("https://hevy.com/oauth/authorize");
   expect(to.searchParams.get("client_id")).toBe("ci-app");
-  expect(to.searchParams.get("redirect_uri")).toBe(`${baseURL}/api/try/hevy/back`);
+  // The server names itself localhost here, whatever address the browser used.
+  const back = new URL(to.searchParams.get("redirect_uri")!);
+  expect(`${back.port}${back.pathname}`).toBe(`${new URL(baseURL!).port}/api/try/hevy/back`);
   const me = await request.get("/api/try/me");
   expect(await me.json()).toEqual({ hevy: null, garmin: false, workouts: [] });
 });

@@ -17,6 +17,8 @@ describe("the page where a visitor tries hevy2garmin", () => {
   beforeEach(() => {
     vi.stubEnv("DEMO_MODE", "true");
     vi.stubEnv("HEVY_OAUTH_CLIENT_ID", "app-1");
+    vi.stubEnv("PRIVACY_NOTICE_NAME", "Sam Example");
+    vi.stubEnv("PRIVACY_NOTICE_CONTACT", "privacy@example.org");
     vi.stubEnv("HEVY_OAUTH_CLIENT_SECRET", "the-secret");
   });
   afterEach(() => vi.unstubAllEnvs());
@@ -34,6 +36,10 @@ describe("the page where a visitor tries hevy2garmin", () => {
     await expect(page()).rejects.toThrow("404");
     vi.stubEnv("HEVY_OAUTH_CLIENT_SECRET", "the-secret");
     vi.stubEnv("DEMO_MODE", "false");
+    await expect(page()).rejects.toThrow("404");
+  });
+  it("is off until the privacy notice can say who answers for it", async () => {
+    vi.stubEnv("PRIVACY_NOTICE_CONTACT", "");
     await expect(page()).rejects.toThrow("404");
   });
 });
