@@ -1,19 +1,27 @@
 /**
- * The next workout as a routine in Hevy, so that the user only opens Hevy and starts.
+ * The plan as routines in Hevy, so that the user picks one there and starts. There is one routine for each kind of
+ * workout and each length, for example "Legs 45 min". Each holds the workout of its kind that was done longest ago.
  *
- * It is off until `gym_hevy` in app_cache says `on`. It writes one routine and never touches another one. When
- * the user deletes that routine in Hevy, it stays deleted until the user asks for it again.
+ * It is off until `gym_hevy` in app_cache says `on`. It writes its own routines and never touches another one. When
+ * the user deletes one of them in Hevy, that one stays deleted until the user asks for it again.
  */
 import { createHash } from "node:crypto";
 import { HevyHttpError, type HevyClient } from "hevy2garmin";
-import type { Today } from "hevy2garmin/planner";
+import type { Routine, Today } from "hevy2garmin/planner";
 
-/** Hevy's own Trainer has a section called Next Workout, which shows another workout, so this name stays away from it. */
-export const TITLE = "My gym plan";
+/** The minutes that a routine is made for. The one in the middle is the usual day. */
+export const LENGTHS = [30, 45, 60] as const;
+export const USUAL = LENGTHS[1];
+/** The kind of a plan that names no kinds. Hevy's own Trainer has a section called Next Workout, so this name stays away from it. */
+const ONE_KIND = "My gym plan";
 
-export interface NextState {
-  on: boolean;
-  /** The routine in Hevy that belongs to this page. */
+/** `group` is the kind of a workout, for example "Legs". The user can do the same kind twice in a row. */
+export type Plan = Omit<Routine, "workouts"> & { workouts: (Routine["workouts"][number] & { group?: string })[] };
+
+export interface Slot { title: string; workout: number; minutes: number }
+
+/** What the page knows about one routine in Hevy. */
+export interface SlotState {
   id?: string;
   /** What Hevy has now, as a hash. */
   sent?: string;
@@ -21,23 +29,37 @@ export interface NextState {
   creating?: boolean;
   /** The user deleted the routine in Hevy. */
   gone?: boolean;
+}
+
+export interface NextState {
+  on: boolean;
+  /** The routines in Hevy that belong to this page, by title. */
+  routines?: Record<string, SlotState>;
   /** Set after a write that failed. */
   failed?: boolean;
-  /** The time that the user has for one workout. `turn` names that workout, so the choice ends with it. */
-  time?: { turn: string; minutes: number };
 }
+
+/** Each routine of this page ends its notes with this, so that it never takes one of the user's own for its own. */
+const MARK = "This routine changes after you do it.";
 
 type Client = Pick<HevyClient, "createRoutine" | "updateRoutine" | "getAllRoutines">;
 
-/** Names one turn of the row. It changes when a workout is logged. */
-export const turnOf = (p: { next: number; last: (string | null)[] }) => `${p.next}|${p.last.join(",")}`;
+/** The routines for Hevy, with the kinds in the order of the plan and the short one first in each kind. */
+export function slotsOf(plan: Plan, p: { next: number; last: (string | null)[] }): Slot[] {
+  const oldest = new Map<string, number>();
+  for (const [i, w] of plan.workouts.entries()) {
+    const kind = w.group ?? ONE_KIND, best = oldest.get(kind);
+    if (best === undefined || (p.last[i] ?? "") < (p.last[best] ?? "")) oldest.set(kind, i);
+  }
+  return [...oldest].flatMap(([kind, workout]) => LENGTHS.map((minutes) => ({ title: `${kind} ${minutes} min`, workout, minutes })));
+}
 
 /** The workout in Hevy's shape. Throws when Hevy's id of an exercise is not known, because a routine with a missing exercise looks complete. */
-export function toHevy(day: Today, ids: ReadonlyMap<string, string>) {
+export function toHevy(title: string, day: Today, ids: ReadonlyMap<string, string>) {
   return {
     routine: {
-      title: TITLE, folder_id: null,
-      notes: `${day.name}, about ${day.minutes} minutes. This routine changes after each workout.`,
+      title, folder_id: null,
+      notes: `${day.name}, about ${day.minutes} minutes.${day.leftOut.length ? ` Left out for the time: ${day.leftOut.join(", ")}.` : ""} ${MARK}`,
       exercises: day.lifts.map((l) => {
         const id = ids.get(l.title);
         if (!id) throw new Error(`Hevy has no exercise ${l.title}.`);
@@ -60,24 +82,24 @@ const idOf = (d: unknown): string | undefined => {
   return typeof one?.id === "string" ? one.id : undefined;
 };
 
-/** Brings the routine in Hevy up to date and gives the new state. `save` runs before a create, so that a lost answer never leads to a second routine. */
-export async function sendNext(client: Client, state: NextState, body: ReturnType<typeof toHevy>, save: (s: NextState) => Promise<unknown>): Promise<NextState> {
-  if (!state.on || state.gone) return state;
+/** Brings one routine in Hevy up to date and gives its new state. `save` runs before a create, so that a lost answer never leads to a second routine. */
+export async function sendSlot(client: Client, state: SlotState, body: ReturnType<typeof toHevy>, save: (s: SlotState) => Promise<unknown>): Promise<SlotState> {
+  if (state.gone) return state;
   const sent = createHash("sha256").update(JSON.stringify(body)).digest("hex");
   if (state.id && state.sent === sent) return state;
   let { id } = state;
-  if (!id && state.creating) id = (await client.getAllRoutines()).find((r) => r.title === TITLE)?.id;
+  if (!id && state.creating) id = (await client.getAllRoutines()).find((r) => r.title === body.routine.title && String(r.notes ?? "").endsWith(MARK))?.id;
   if (id) {
     try {
       await client.updateRoutine(id, body);
     } catch (err) {
-      if (err instanceof HevyHttpError && err.status === 404) return { on: true, gone: true, time: state.time };
+      if (err instanceof HevyHttpError && err.status === 404) return { gone: true };
       throw err;
     }
   } else {
-    await save({ ...state, creating: true });
+    await save({ creating: true });
     id = idOf(await client.createRoutine(body));
     if (!id) throw new Error("Hevy created a routine and did not name it.");
   }
-  return { on: true, id, sent, time: state.time };
+  return { id, sent };
 }

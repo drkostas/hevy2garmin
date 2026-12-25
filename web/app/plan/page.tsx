@@ -1,12 +1,12 @@
 import { after, connection } from "next/server";
 import { IntentLink } from "@/components/intent-link";
 import { PlanReplace } from "@/components/plan-replace";
-import { PlanRestore, PlanTime } from "@/components/plan-time";
+import { PlanRestore } from "@/components/plan-restore";
 import { getDb } from "@/lib/db";
 import { demoMode } from "@/lib/demo";
 import { loadDisplayZone } from "@/lib/display-time";
 import { loadPlan, pushNext, type PlanView } from "@/lib/gym-plan";
-import { TITLE } from "@/lib/hevy-next";
+import { LENGTHS, USUAL } from "@/lib/hevy-next";
 
 type Lift = PlanView["today"]["lifts"][number];
 
@@ -62,10 +62,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const q = await searchParams, asked = whole(q.workout, 0, 20), minutes = whole(q.minutes, 15, 180);
   const [view, zone] = await Promise.all([loadPlan({ minutes, workout: asked }), loadDisplayZone(getDb())]);
   if (!view) return <NoPlan />;
-  after(pushNext); // a workout that was logged since the last time moves the routine in Hevy on
+  after(pushNext); // a workout that was logged since the last time changes the routines in Hevy
   const { today } = view, isNext = today.workout === view.next;
-  const usual = Math.round(today.planned / 15) * 15;
-  const times = [usual - 15, usual + 15].filter((m) => m >= 15); // a shorter and a longer day beside the planned one
   const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: zone });
   const chip = (active: boolean) => `inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors ${active ? "border-teal bg-teal/15 text-teal" : "border-border text-text-secondary hover:bg-surface-hover"}`;
 
@@ -79,16 +77,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
       {view.problem && <Notice>{PROBLEM[view.problem]}, so {view.logAt ? `the weights come from what it had on ${date.format(new Date(view.logAt))}` : "there are no weights yet"}.</Notice>}
 
-      {isNext && view.hevy === "ready" && <p className="mb-4 text-sm text-text-secondary">It is in Hevy as the routine <strong className="text-text">{TITLE}</strong>.</p>}
-      {isNext && view.hevy === "failed" && <Notice>Hevy did not take this workout yet. The page tries again by itself.</Notice>}
-      {isNext && view.hevy === "gone" && <Notice>You deleted the routine {TITLE} in Hevy, so it stays deleted. <PlanRestore /></Notice>}
+      {view.hevy && view.hevy.ready.length > 0 && <p className="mb-4 text-sm text-text-secondary">Pick one in Hevy and start: {view.hevy.ready.map((t, i) => <span key={t}>{i > 0 && ", "}<strong className="whitespace-nowrap text-text">{t}</strong></span>)}.</p>}
+      {view.hevy?.failed && <Notice>Hevy did not take the newest weights yet. The page tries again by itself.</Notice>}
+      {view.hevy && view.hevy.gone.length > 0 && <Notice>You deleted {view.hevy.gone.join(", ")} in Hevy, so that stays deleted. <PlanRestore /></Notice>}
 
-      {isNext ? <PlanTime chosen={view.minutes} options={times} /> : (
-        <nav aria-label="Minutes" className="mb-4 flex flex-wrap gap-2">
-          <IntentLink href={href(asked, undefined)} className={chip(minutes === undefined)}>As planned</IntentLink>
-          {times.map((m) => <IntentLink key={m} href={href(asked, m)} className={chip(minutes === m)}>{m} min</IntentLink>)}
-        </nav>
-      )}
+      <nav aria-label="Minutes" className="mb-4 flex flex-wrap gap-2">
+        {LENGTHS.map((m) => <IntentLink key={m} href={href(asked, m === USUAL ? undefined : m)} className={chip(view.minutes === m)}>{m} min</IntentLink>)}
+      </nav>
       {today.leftOut.length > 0 && <Notice>Not enough time for {today.leftOut.join(" and ")}. Your plan stays as it is.</Notice>}
 
       <ol className="space-y-3">
