@@ -1,83 +1,19 @@
 import { HEVY_TO_GARMIN } from "hevy2garmin";
 import { connection } from "next/server";
 import { DatabaseDownPage } from "@/components/database-down";
-import { Peaks, PeaksWords, type ExercisePeak } from "@/components/look/pictures";
+import { Peaks, PeaksWords } from "@/components/look/pictures";
 import { NoDatabase, Nothing, Part, Scene } from "@/components/look/scene";
 import { DeleteMappingButton, MappingForm } from "@/components/mapping-form";
 import { MappingsTable } from "@/components/mappings-table";
 import { UnmappedCard } from "@/components/unmapped-card";
-import { getDb } from "@/lib/db";
 import { demoMode } from "@/lib/demo";
-import { demoDrawn, demoMappings } from "@/lib/demo-data";
-import { loadWorkouts, totalsOf, type DrawnWorkout } from "@/lib/drawn-workouts";
 import { CATEGORY_OPTIONS, garminExercise } from "@/lib/garmin-categories";
-import type { Voice } from "@/lib/look/columns";
-import { doneExercises } from "@/lib/look/exercises";
-import { loadVoice } from "@/lib/look/page-data";
-import { bestText } from "@/lib/look/words";
-import { ifNoTable } from "@/lib/missing-table";
+import { exercisesUnder, loadMappings, peaksOf } from "@/lib/look/exercises-page";
 
 // Self-hosted, this reads Postgres per request and renders dynamically. The public
 // demo has no database and serves fixed sample data, so it prerenders as a static
 // page. The connection() call in the component forces the dynamic render off the
 // demo; leaving it out in demo mode lets the page be prerendered at build.
-
-interface CustomMapping {
-  hevy_name: string;
-  category: number;
-  subcategory: number;
-}
-
-interface MappingsData {
-  /** The database did not answer, as opposed to answering with nothing (#765). */
-  dbDown?: boolean;
-  dbConfigured: boolean;
-  custom: CustomMapping[];
-  workouts: DrawnWorkout[];
-  voice: Voice;
-}
-
-/** The workouts whose exercises the picture draws. */
-const DRAWN = 60;
-const EMPTY: MappingsData = { dbConfigured: false, custom: [], workouts: [], voice: { unit: "kg", timeZone: undefined } };
-
-async function loadMappings(): Promise<MappingsData> {
-  if (demoMode()) return { ...EMPTY, dbConfigured: true, custom: demoMappings(), workouts: demoDrawn() };
-  let sql: ReturnType<typeof getDb>;
-  try {
-    sql = getDb();
-  } catch {
-    return EMPTY;
-  }
-  try {
-    const [rows, workouts, voice] = await Promise.all([
-      sql`
-        SELECT hevy_name, category, subcategory
-        FROM custom_mappings
-        ORDER BY hevy_name ASC
-      `.catch(ifNoTable([] as CustomMapping[])) as Promise<CustomMapping[]>,
-      loadWorkouts(sql, DRAWN),
-      loadVoice(sql),
-    ]);
-    return { dbConfigured: true, custom: [...rows], workouts, voice };
-  } catch (error) {
-    console.error("[loadMappings] the database did not answer:", (error as Error)?.message ?? error);
-    return { ...EMPTY, dbConfigured: true, dbDown: true };
-  }
-}
-
-/** The eight exercises that are done most often, the heaviest first. */
-function peaksOf({ workouts, custom, voice }: MappingsData): ExercisePeak[] {
-  return doneExercises(workouts, custom)
-    .slice(0, 8)
-    .map(({ name, best, garmin }) => ({
-      name,
-      best,
-      garmin,
-      value: bestText(totalsOf({ exercises: [{ title: name, sets: [{ kg: best.kg, reps: best.reps, secs: best.secs, metres: null, warmup: false }] }] }).best, voice.unit)?.value ?? null,
-    }))
-    .sort((a, b) => (b.best.kg ?? 0) - (a.best.kg ?? 0) || (b.best.reps ?? 0) - (a.best.reps ?? 0));
-}
 
 export default async function MappingsPage() {
   if (!demoMode()) await connection();
@@ -90,11 +26,7 @@ export default async function MappingsPage() {
   return (
     <Scene
       title="Your exercises"
-      under={
-        peaks.length > 0
-          ? "Each mountain is the best set of one exercise. The words under it say what Garmin calls it."
-          : "Garmin has its own names for exercises. This page says which name each one from Hevy gets."
-      }
+      under={exercisesUnder(peaks)}
       picture={peaks.length > 0 && <Peaks peaks={peaks} label="The best set of the exercises you do most often" />}
     >
       {!data.dbConfigured && <NoDatabase>The names that come with hevy2garmin are below.</NoDatabase>}
