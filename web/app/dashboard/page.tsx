@@ -1,7 +1,9 @@
+import { HEVY_TO_GARMIN } from "hevy2garmin";
 import { connection } from "next/server";
 import { DatabaseDownPage } from "@/components/database-down";
 import { Chain, ChainWords } from "@/components/look/pictures";
 import { NoDatabase, Scene } from "@/components/look/scene";
+import { Way } from "@/components/look/way";
 import { ReadSets } from "@/components/read-sets";
 import { SyncNow } from "@/components/sync-now";
 import { UpdateBanner } from "@/components/update-banner";
@@ -123,6 +125,7 @@ export default async function StartPage() {
       {!data.dbConfigured && <NoDatabase />}
       <ReadSets stale={data.stale} count={data.kept} />
       <ChainWords columns={columns} newest={newest} />
+      <Way names={Object.keys(HEVY_TO_GARMIN).length} />
       <UpdateBanner />
       <VersionFooterView version={getVersionInfo()} />
     </Scene>
