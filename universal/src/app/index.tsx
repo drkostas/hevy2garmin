@@ -1,6 +1,6 @@
 import { Redirect, type Href } from "expo-router";
 
-/** Land on the Sync tab. */
+/** The app opens on its first screen. */
 export default function Index() {
-  return <Redirect href={"/sync" as Href} />;
+  return <Redirect href={"/start" as Href} />;
 }

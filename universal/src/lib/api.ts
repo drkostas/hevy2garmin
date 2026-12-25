@@ -1,125 +1,139 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
+import type { Column, DrawnState, ExercisePeak } from "../../../web/lib/look/drawings";
+import type { DrawnSet } from "../../../web/lib/look/mountains";
 
 /**
  * What the app reads from a hevy2garmin server, the one in web/. EXPO_PUBLIC_API_URL names it for a
- * phone. web/app/api/phone-app.test.ts keeps the example data of the app equal to the server's answers.
+ * phone. The words and numbers are made on the server (web/lib/look/phone.ts), and the app draws them.
+ * web/app/api/phone-app.test.ts keeps the example data of the app equal to the server's answers.
  */
-export const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3456";
+export const API_BASE = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3456").replace(/\/+$/, "");
 
 /** Personal API token, for a server that keeps /api/* behind a sign-in. Empty in local development. */
 const API_TOKEN = process.env.EXPO_PUBLIC_API_TOKEN;
-const AUTH_HEADERS: Record<string, string> = API_TOKEN ? { Authorization: `Bearer ${API_TOKEN}` } : {};
+const HEADERS: Record<string, string> = API_TOKEN ? { Authorization: `Bearer ${API_TOKEN}` } : {};
 
-export interface HevyWorkout {
-  hevy_id: string;
-  title: string;
-  synced_at: string | null;
-  calories: number;
-  /** success, manual, skipped or failed. */
-  status: string;
-}
-
-export interface HevyStatus {
-  hevyConnected: boolean;
-  garminConnected: boolean;
-  totalSynced: number;
-  syncedThisWeek: number;
-  recent: HevyWorkout[];
-}
-
-/**
- * Small GET-JSON hook shared by every screen. Fetches `path` off API_BASE with
- * the auth header, exposes { data, error, refetch }, and cancels in-flight state
- * updates on unmount so a late response can't set state on a dead screen.
- */
-function useApiGet<T>(path: string) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    fetch(`${API_BASE}${path}`, { headers: AUTH_HEADERS })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d: T) => alive && (setData(d), setError(null)))
-      .catch((e) => alive && setError(String(e.message ?? e)));
-    return () => { alive = false; };
-  }, [path, reload]);
-  return { data, error, refetch: () => setReload((n) => n + 1) };
-}
-
-export function useHevyStatus() {
-  return useApiGet<HevyStatus>("/api/hevy/status");
-}
-
-/** One custom exercise mapping (overrides the built-in map for that name). */
-export interface CustomMapping {
-  hevy_name: string;
-  category: number;
-  subcategory: number;
-}
-
-/** A sampled entry from the built-in HEVY_TO_GARMIN map. */
-export interface BuiltinMappingSample {
+export interface Fact {
   name: string;
-  category: number;
-  categoryName: string;
+  value: string;
 }
 
-export interface MappingsData {
-  dbConfigured: boolean;
-  customCount: number;
-  builtinCount: number;
-  custom: CustomMapping[];
-  sample: BuiltinMappingSample[];
-}
-
-/** Exercise-mapping summary — custom overrides + built-in map, from /api/mappings. */
-export function useMappings() {
-  return useApiGet<MappingsData>("/api/mappings");
-}
-
-/** One synced (terminal) or in-flight (pending) workout row. */
-export interface WorkoutItem {
-  hevy_id: string;
+export interface StartData {
   title: string;
-  synced_at: string | null;
-  /** When a resync last rewrote the row; synced_at stays the original sync. Absent from older servers. */
-  resynced_at?: string | null;
-  calories: number | null;
-  avg_hr: number | null;
-  garmin_activity_id: string | null;
-  /** Terminal status (success/manual/skipped) or a pending phase. */
-  status: string;
-  kind: "terminal" | "pending";
-  detail: string | null;
+  under: string;
+  /** From the oldest to the ones ahead. */
+  columns: Column[];
+  newest: string | null;
+}
+
+export interface ListedWorkout {
+  id: string;
+  name: string;
+  day: string;
+  state: DrawnState;
+  word: string;
+  value: string | null;
 }
 
 export interface WorkoutsData {
-  dbConfigured: boolean;
-  workouts: WorkoutItem[];
+  title: string;
+  under: string;
+  columns: Column[];
+  /** How many kilograms one plate stands for. */
+  plate: number;
+  facts: Fact[];
+  listUnder: string;
+  list: ListedWorkout[];
 }
 
-/** Synced + pending workouts, newest-first, from /api/workouts. */
-export function useWorkouts() {
-  return useApiGet<WorkoutsData>("/api/workouts");
+export interface WorkoutData {
+  title: string;
+  under: string;
+  sets: DrawnSet[];
+  state: DrawnState;
+  value: string | null;
+  cloud: { kind: "snow" | "thunder"; lines: [string, string] } | null;
+  problem: { sentence: string; wrote: string | null } | null;
+  facts: Fact[];
+  exercises: { title: string; sets: { text: string; warmup: boolean }[] }[];
+  heart: number[] | null;
 }
 
-/**
- * Pull-to-refresh helper: wraps refetch callbacks in a spinner-friendly
- * `refreshing` flag that drops after a short beat so the control settles.
- */
-export function usePullRefresh(...refetchers: (() => void)[]) {
-  const [refreshing, setRefreshing] = useState(false);
-  // The rest parameter is a new array every render; the callback reads the latest one through
-  // a ref (written after render) so its own identity stays stable.
-  const latest = useRef(refetchers);
+export interface ExercisesData {
+  title: string;
+  under: string;
+  peaks: ExercisePeak[];
+  own: Fact[];
+  /** How many names come with hevy2garmin. */
+  builtin: number;
+}
+
+export interface SettingsData {
+  title: string;
+  under: string;
+  connections: { name: string; connected: boolean }[];
+  version: string;
+}
+
+/** Answers from before, so a screen that opens again has something to show at once. */
+const kept = new Map<string, { data: unknown; at: number }>();
+/** After this long an answer is asked for again when somebody comes back to the app. */
+const FRESH_MS = 60_000;
+
+export interface Reading<T> {
+  data: T | null;
+  /** Why the last question got no answer. `data` can still hold the answer from before. */
+  error: string | null;
+  asking: boolean;
+  again: () => void;
+}
+
+export function errorText(status: number, said: unknown): string {
+  if (status === 401 || status === 403) return "The server did not accept the token of this app.";
+  if (status === 404) return "The server does not know this screen, so it is older than the app. Update it and open this again.";
+  const words = (said as { error?: unknown } | null)?.error;
+  return typeof words === "string" ? words : `The server answered with error ${status}.`;
+}
+
+/** One screen's answer. It is asked for when the screen opens, on a pull, and after some time away. */
+export function useScreen<T>(path: string): Reading<T> {
+  const [state, setState] = useState<Omit<Reading<T>, "again">>(() => ({ data: (kept.get(path)?.data as T | undefined) ?? null, error: null, asking: true }));
+  /** The number of the newest question. An answer to an older one, or for a closed screen, is worthless. */
+  const newest = useRef(0);
+
+  const ask = useCallback(async () => {
+    const mine = ++newest.current;
+    const tell = (next: (now: Omit<Reading<T>, "again">) => Omit<Reading<T>, "again">) => mine === newest.current && setState(next);
+    try {
+      const res = await fetch(`${API_BASE}/api/phone/${path}`, { headers: HEADERS });
+      const said: unknown = await res.json().catch(() => null);
+      if (!res.ok || said === null) {
+        tell((now) => ({ ...now, error: errorText(res.status, said), asking: false }));
+        return;
+      }
+      kept.set(path, { data: said, at: Date.now() });
+      tell(() => ({ data: said as T, error: null, asking: false }));
+    } catch {
+      tell((now) => ({ ...now, error: `Nothing answers at ${API_BASE}.`, asking: false }));
+    }
+  }, [path]);
+
   useEffect(() => {
-    latest.current = refetchers;
-  });
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    latest.current.forEach((r) => r());
-    setTimeout(() => setRefreshing(false), 900);
-  }, []);
-  return { refreshing, onRefresh };
+    const question = newest;
+    void ask();
+    const back = AppState.addEventListener("change", (to) => {
+      if (to === "active" && Date.now() - (kept.get(path)?.at ?? 0) > FRESH_MS) void ask();
+    });
+    return () => {
+      question.current++;
+      back.remove();
+    };
+  }, [ask, path]);
+
+  const again = useCallback(() => {
+    setState((now) => ({ ...now, asking: true }));
+    void ask();
+  }, [ask]);
+  return { ...state, again };
 }
