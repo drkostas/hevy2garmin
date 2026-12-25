@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import { NavBar } from "@/components/nav-bar";
 import { authEnabled } from "@/lib/auth";
 import { withBasePath } from "@/lib/base-path";
+import { tryApp } from "@/lib/try-out";
 import { clientErrorScript } from "@/lib/visit-counter";
 import "./globals.css";
 
@@ -43,7 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="antialiased">
         <div className="scene">
-          <NavBar authEnabled={authEnabled()} />
+          <NavBar authEnabled={authEnabled()} tryPage={tryApp() !== null} />
           {children}
         </div>
       </body>

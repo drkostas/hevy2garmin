@@ -17,6 +17,10 @@ import { withBasePath } from "@/lib/base-path";
  * Credentials are forwarded to the login Worker only to obtain a token and are
  * never stored or echoed back. With `directLogin` (H2G_DIRECT_GARMIN_LOGIN, #685)
  * no Worker is involved: the server signs in to Garmin itself.
+ *
+ * With `visitor` the form belongs to the page where somebody tries the demo (#910). It asks the
+ * try-out routes, which keep the sign-in in the visitor's own browser, and it has no third mode,
+ * because a ticket would leave a token that can renew itself.
  */
 
 // The Garmin embed sign-in widget (opens in a new tab); after login the URL
@@ -41,8 +45,15 @@ function extractTicket(raw: string): string | null {
   return t.startsWith("ST-") ? t : null;
 }
 
-export function ConnectGarmin({ connected, directLogin = false }: { connected: boolean; directLogin?: boolean }) {
+/** What the form tells the page of a visitor. `ended` means that Hevy wants a new sign-in first. */
+export interface VisitorSignIn {
+  onSuccess: () => void;
+  onHevyEnded: () => void;
+}
+
+export function ConnectGarmin({ connected, directLogin = false, visitor }: { connected: boolean; directLogin?: boolean; visitor?: VisitorSignIn }) {
   const router = useRouter();
+  const routes = visitor ? { password: "/api/try/garmin", code: "/api/try/garmin/code" } : { password: "/api/garmin-login", code: "/api/garmin-login-mfa" };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
@@ -53,7 +64,7 @@ export function ConnectGarmin({ connected, directLogin = false }: { connected: b
   const [error, setError] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
 
-  type Reply = { status?: string; error?: string; session_id?: string };
+  type Reply = { status?: string; error?: string; session_id?: string; code?: string };
 
   function onSuccess() {
     setPassword("");
@@ -61,8 +72,14 @@ export function ConnectGarmin({ connected, directLogin = false }: { connected: b
     setTicketUrl("");
     setSessionId(null);
     setManual(false);
+    if (visitor) return visitor.onSuccess();
     setOkMsg("Garmin is connected.");
     router.refresh();
+  }
+
+  function onRefused(d: Reply, status: number) {
+    if (visitor && d.code === "hevy") return visitor.onHevyEnded();
+    setError(d.error ?? `Request failed (${status}).`);
   }
 
   async function startLogin(e: React.FormEvent) {
@@ -75,7 +92,7 @@ export function ConnectGarmin({ connected, directLogin = false }: { connected: b
     }
     setBusy(true);
     try {
-      const res = await fetch(withBasePath("/api/garmin-login"), {
+      const res = await fetch(withBasePath(routes.password), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password }),
@@ -86,12 +103,14 @@ export function ConnectGarmin({ connected, directLogin = false }: { connected: b
       } else if (d.status === "needs_mfa") {
         setSessionId(d.session_id ?? "");
         setError(null);
+      } else if (d.status === "needs_captcha" && visitor) {
+        setError("Garmin wants to see on its own page that you are a person, and this page cannot show you that. Please try again later.");
       } else if (d.status === "needs_captcha") {
         // Garmin wants a captcha the automated flow can't clear → manual ticket.
         setManual(true);
         setError(null);
       } else {
-        setError(d.error ?? `Request failed (${res.status}).`);
+        onRefused(d, res.status);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -109,14 +128,14 @@ export function ConnectGarmin({ connected, directLogin = false }: { connected: b
     }
     setBusy(true);
     try {
-      const res = await fetch(withBasePath("/api/garmin-login-mfa"), {
+      const res = await fetch(withBasePath(routes.code), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ session_id: sessionId, mfa_code: mfaCode.trim() }),
       });
       const d = (await res.json().catch(() => ({}))) as Reply;
       if (d.status === "connected") onSuccess();
-      else setError(d.error ?? `Request failed (${res.status}).`);
+      else onRefused(d, res.status);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -254,9 +273,11 @@ export function ConnectGarmin({ connected, directLogin = false }: { connected: b
           </>
         )}
       </p>
-      <button type="button" onClick={() => { setManual(true); setError(null); }} className="link text-left">
-        It does not work, sign in on Garmin&apos;s site
-      </button>
+      {!visitor && (
+        <button type="button" onClick={() => { setManual(true); setError(null); }} className="link text-left">
+          It does not work, sign in on Garmin&apos;s site
+        </button>
+      )}
     </form>
   );
 }
