@@ -87,7 +87,7 @@ export default async function PrivacyPage() {
 
       <Part title="Who else sees it">
         <p className="max-w-[66ch] text-soft">
-          <Out href="https://vercel.com/legal/privacy-policy">Vercel</Out> runs this site and <Out href="https://www.cloudflare.com/privacypolicy/">Cloudflare</Out> runs the sign-in helper, both also on computers in the United States. Hevy and <Out href="https://www.garmin.com/privacy/connect/">Garmin</Out> have your data already and follow their own notices. Nobody else gets anything, and nothing is sold.
+          <Out href="https://vercel.com/legal/privacy-policy">Vercel</Out> runs this site and <Out href="https://www.cloudflare.com/privacypolicy/">Cloudflare</Out> runs the sign-in helper, both also on computers in the United States. Like every host they see the IP address that you connect from. Hevy and <Out href="https://www.garmin.com/privacy/connect/">Garmin</Out> have your data already and follow their own notices. Nobody else gets anything, and nothing is sold.
         </p>
       </Part>
 
