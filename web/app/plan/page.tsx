@@ -29,10 +29,11 @@ function LiftCard({ lift, workout, day }: { lift: Lift; workout: number; day: (d
         <h2 className="text-base font-semibold text-text">{lift.title}</h2>
         <div className="shrink-0 text-right">
           <div className="text-xl font-bold tabular-nums text-text">{lift.kg === undefined ? "Your choice" : lift.next ? `Above ${kg(lift.kg)}` : kg(lift.kg)}</div>
-          {lift.change && <div className={`text-xs ${lift.change === "up" ? "text-teal" : "text-text-muted"}`}>{lift.change === "up" ? "▲ " : ""}{lift.until ? `${lift.until} or more in each set, then more weight` : CHANGE[lift.change]}</div>}
+          {lift.change && <div className={`text-xs ${lift.change === "up" ? "text-teal" : "text-text-muted"}`}>{lift.change === "up" ? "▲ " : ""}{CHANGE[lift.change]}</div>}
         </div>
       </div>
       <p className="mt-1 text-sm text-text-secondary">{lift.sets} sets of {lift.reps[0]} to {lift.reps[1]}, rest {lift.rest} s</p>
+      {lift.until && <p className="mt-1 text-sm text-teal">{lift.until} or more in each set, then more weight</p>}
       {lift.warmupSets.length > 0 && <p className="mt-1 text-sm text-text-muted">Warm-up {sets(lift.warmupSets)}</p>}
       {lift.last && <p className="mt-1 text-sm text-text-muted">{day(lift.last.date)} you did {sets(lift.last.sets)}</p>}
       <PlanReplace key={lift.name} workout={workout} name={lift.name} title={lift.title} />
