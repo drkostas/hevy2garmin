@@ -148,7 +148,7 @@ describe("the profile and timing settings", () => {
   it("reads the user's own body and set times, in the engine's spelling", async () => {
     const s = await loadSyncSettings(
       fakeSql({
-        user_profile: { weight_kg: 93.5, birth_year: 1994, vo2max: 52, timezone: "Europe/Athens" },
+        user_profile: { weight_kg: 93.5, birth_year: 1985, vo2max: 52, timezone: "Europe/Paris" },
         timing: {
           working_set_seconds: 60,
           warmup_set_seconds: 30,
@@ -159,9 +159,9 @@ describe("the profile and timing settings", () => {
     );
     expect(s.profile).toEqual({
       weightKg: 93.5,
-      birthYear: 1994,
+      birthYear: 1985,
       vo2max: 52,
-      timezone: "Europe/Athens",
+      timezone: "Europe/Paris",
       workingSetS: 60,
       warmupSetS: 30,
       restSetsS: 180,

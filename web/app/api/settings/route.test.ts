@@ -72,14 +72,14 @@ describe("POST /api/settings — extended config surface", () => {
   });
   it("saves profile fields with validation (sex whitelist, vo2max)", async () => {
     const res = await POST(
-      req({ user_profile: { birth_year: 1994, sex: "FEMALE", vo2max: 52.34, timezone: " Europe/Athens " } }),
+      req({ user_profile: { birth_year: 1985, sex: "FEMALE", vo2max: 52.34, timezone: " Europe/Paris " } }),
     );
     expect(res.status).toBe(200);
     const p = saved("user_profile")!;
-    expect(p.birth_year).toBe(1994);
+    expect(p.birth_year).toBe(1985);
     expect(p.sex).toBe("female");
     expect(p.vo2max).toBe(52.3);
-    expect(p.timezone).toBe("Europe/Athens");
+    expect(p.timezone).toBe("Europe/Paris");
   });
 
   it("drops an out-of-whitelist sex but keeps valid siblings", async () => {
@@ -146,15 +146,15 @@ describe("timezone validation", () => {
   });
 
   it("stores a real zone", async () => {
-    const res = await POST(req({ user_profile: { timezone: "Europe/Athens" } }));
+    const res = await POST(req({ user_profile: { timezone: "Europe/Paris" } }));
     expect(res.status).toBe(200);
-    expect(writes.find((w) => w.key === "user_profile")?.value.timezone).toBe("Europe/Athens");
+    expect(writes.find((w) => w.key === "user_profile")?.value.timezone).toBe("Europe/Paris");
   });
 
   it("stores the runtime's own spelling rather than the one typed", async () => {
-    const res = await POST(req({ user_profile: { timezone: "europe/athens" } }));
+    const res = await POST(req({ user_profile: { timezone: "europe/paris" } }));
     expect(res.status).toBe(200);
-    expect(writes.find((w) => w.key === "user_profile")?.value.timezone).toBe("Europe/Athens");
+    expect(writes.find((w) => w.key === "user_profile")?.value.timezone).toBe("Europe/Paris");
   });
 
   it("still allows blank, which means keep the previous UTC behaviour", async () => {
@@ -175,7 +175,7 @@ describe("timezone validation", () => {
  * The sync start date (#647).
  *
  * Requested by a user whose whole Hevy back catalogue showed as pending,
- * because he had entered those workouts into Garmin by hand before finding the
+ * because they had entered those workouts into Garmin by hand before finding the
  * tool. A typo must be refused rather than stored, or it filters nothing and
  * looks like the setting does not work.
  */
