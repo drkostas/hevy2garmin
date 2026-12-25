@@ -3,8 +3,9 @@ import { cookies } from "next/headers";
 import { getDb } from "@/lib/db";
 import { normaliseTimeZone } from "@/lib/timezone";
 import { saveGithubPat } from "@/lib/github";
-import { applyAutoSync, readAutoSync } from "@/lib/auto-sync";
+import { readAutoSync } from "@/lib/auto-sync";
 import { saveConfigKey } from "@/lib/config";
+import { autoSyncSwitchedOff } from "@/lib/scheduled-sync";
 import { verifySession, SESSION_COOKIE, authEnabled } from "@/lib/auth";
 
 // Writes config to the live hevy2garmin Postgres (app_cache) at request time.
@@ -187,20 +188,9 @@ export async function POST(request: Request) {
 
   try {
     if (githubPat) await saveGithubPat(sql, githubPat);
-    // The automatic sync runs outside this database on Vercel, so a change of it is applied there
-    // before it is stored. Storing it alone left a switch that said "on" while nothing ran.
-    if (changes.auto_sync) {
-      const before = await readAutoSync(sql);
-      const next = {
-        enabled: typeof changes.auto_sync.enabled === "boolean" ? changes.auto_sync.enabled : before.enabled,
-        intervalMinutes: Number(changes.auto_sync.interval_minutes) || before.intervalMinutes,
-      };
-      if (next.enabled !== before.enabled || (next.enabled && next.intervalMinutes !== before.intervalMinutes)) {
-        const applied = await applyAutoSync(sql, next);
-        if (!applied.ok) return NextResponse.json({ error: applied.error }, { status: applied.status });
-      }
-    }
+    const wasOn = changes.auto_sync?.enabled === false && (await readAutoSync(sql)).enabled;
     for (const key of keys) await saveConfigKey(sql, key, changes[key]);
+    if (wasOn) await autoSyncSwitchedOff(sql);
     return NextResponse.json({ ok: true, saved: githubPat ? [...keys, "github_pat"] : keys });
   } catch (err) {
     console.error("settings write failed:", err);

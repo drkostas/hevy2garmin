@@ -89,17 +89,21 @@ describe("POST /api/cron/webhook: auth", () => {
   });
 });
 
-describe("POST /api/cron/webhook: dispatch and Vercel, unchanged", () => {
-  it("correct Bearer + GITHUB_PAT/REPO → dispatches", async () => {
+describe("POST /api/cron/webhook on Vercel", () => {
+  it("a saved GitHub token changes nothing, the sync runs here", async () => {
     process.env.CRON_SECRET = "s3cret";
+    process.env.VERCEL = "1";
     process.env.GITHUB_PAT = "pat";
     process.env.GITHUB_REPO = "drkostas/hevy2garmin";
-    vi.stubGlobal("fetch", vi.fn(async (..._a: unknown[]) => new Response(null, { status: 204 })));
+    const fetchMock = vi.fn(async (..._a: unknown[]) => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    syncOneWorkout.mockResolvedValue({ status: "synced" });
     const res = await POST(req({ authorization: "Bearer s3cret" }));
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(json.mode).toBe("dispatch");
-    expect(syncOneWorkout).not.toHaveBeenCalled();
+    expect(json.mode).toBe("inline");
+    expect(syncOneWorkout).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(staged.start).not.toHaveBeenCalled();
     expect(later).toEqual([pushAfterWorkout]); // the gym plan does not wait for GitHub
   });
