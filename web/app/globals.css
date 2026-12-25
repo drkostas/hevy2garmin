@@ -381,6 +381,15 @@ input.cell::-webkit-inner-spin-button {
 .way svg * {
   transform-box: fill-box;
 }
+/* The name on the mountain. By night the mountain is light, and only the darkest blue can be read on it. */
+.way-name {
+  fill: var(--sky);
+}
+@media (prefers-color-scheme: dark) {
+  .way-name {
+    fill: var(--floor);
+  }
+}
 .way-camera {
   margin-inline: auto;
   max-width: 1440px;

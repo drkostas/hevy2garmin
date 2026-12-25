@@ -220,7 +220,7 @@ function Drawing() {
       {[(A + M) / 2, (M + B) / 2].map((x) => (
         <path key={x} d={`M${x - 7},${CABLE + 23}l12,11l-12,11`} fill="none" stroke="var(--ink)" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
       ))}
-      <text x={M} y={418} fontSize={32} fontWeight={700} textAnchor="middle" fill="var(--sky)">
+      <text className="way-name" x={M} y={418} fontSize={32} fontWeight={700} textAnchor="middle">
         hevy2garmin
       </text>
       <HevyPhone />
