@@ -23,7 +23,7 @@ const KEPT: ReadonlyArray<{ what: string; where: string; long: string }> = [
   { what: "Your Garmin password", where: "Through this site and its sign-in helper to Garmin, once", long: "Not kept" },
   { what: "Your Garmin email address", where: "At the sign-in helper, only while Garmin waits for a code from you", long: "10 minutes" },
   { what: "The workout you send", where: "In your Garmin account", long: "Until you delete it there" },
-  { what: "Your visit", where: "On a server of this project, with the day, your IP address, the name of your browser and the page you came from", long: "The IP address 30 days" },
+  { what: "Your visit", where: "On a server of this project, with the day, your IP address, the name of your browser and the page you came from", long: "The IP address 30 days, and up to 14 more in encrypted backups" },
 ];
 
 const Out = ({ href, children }: { href: string; children: React.ReactNode }) => (
@@ -82,7 +82,7 @@ export default async function PrivacyPage() {
       </Part>
 
       <Part title="Visits">
-        <p className="max-w-[66ch] text-soft">This site counts its visits to learn how many people come and how many programs. Its cookies are the ones of the two sign-ins, and there are none for advertising. When a page breaks in your browser, the text of the error and the name of your browser are kept too, without your address.</p>
+        <p className="max-w-[66ch] text-soft">This site counts its visits to learn how many people come and how many programs. After 30 days the IP address is deleted and only that answer stays. Its cookies are the ones of the two sign-ins, and there are none for advertising. When a page breaks in your browser, the text of the error and the name of your browser are kept too, without your address.</p>
       </Part>
 
       <Part title="Who else sees it">
