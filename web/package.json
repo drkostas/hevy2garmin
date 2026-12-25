@@ -15,7 +15,8 @@
     "e2e:ui": "playwright test --ui",
     "e2e:desktop": "playwright test --project=desktop",
     "e2e:mobile": "playwright test --project=mobile",
-    "e2e:db": "playwright test --config playwright.db.config.ts"
+    "e2e:db": "playwright test --config playwright.db.config.ts",
+    "e2e:demo": "playwright test --config playwright.demo.config.ts"
   },
   "dependencies": {
     "@types/libsodium-wrappers": "^0.7.14",

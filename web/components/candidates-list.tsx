@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Nothing, Part } from "@/components/look/scene";
 import { withBasePath } from "@/lib/base-path";
 
 interface Candidate {
@@ -20,11 +21,11 @@ interface SyncResult {
 }
 
 const DECISION_LABEL: Record<string, string> = {
-  would_upload: "Would upload a new Garmin activity",
-  existing_garmin_activity: "Garmin already has this — would match, not upload",
-  already_synced: "Already synced",
-  no_start_time: "No start time — can't sync safely",
-  no_candidates: "No longer a candidate",
+  would_upload: "It is not on Garmin yet, so it will be sent.",
+  existing_garmin_activity: "Garmin has it already. A sync joins the two, so nothing is sent twice.",
+  already_synced: "It is on Garmin already.",
+  no_start_time: "It has no start time, so nobody can say if Garmin has it already.",
+  no_candidates: "It does not wait any more.",
 };
 
 function fmtDate(value: string | null): string {
@@ -34,15 +35,11 @@ function fmtDate(value: string | null): string {
   return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-const btn =
-  "rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-active disabled:opacity-50";
-
 function CandidateRow({ c, onSynced }: { c: Candidate; onSynced: (id: string) => void }) {
   const router = useRouter();
   const [busy, setBusy] = useState<null | "preview" | "live">(null);
   const [result, setResult] = useState<SyncResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState(false);
 
   async function run(live: boolean) {
     setBusy(live ? "live" : "preview");
@@ -59,7 +56,6 @@ function CandidateRow({ c, onSynced }: { c: Candidate; onSynced: (id: string) =>
         return;
       }
       setResult(d);
-      setConfirm(false);
       if (live && d.status === "synced") {
         onSynced(c.hevy_id);
         router.refresh();
@@ -72,65 +68,40 @@ function CandidateRow({ c, onSynced }: { c: Candidate; onSynced: (id: string) =>
   }
 
   return (
-    <li className="px-4 py-3">
-      <div className="flex items-center justify-between gap-3">
+    <li className="py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <div className="truncate text-sm font-medium text-text">{c.title || "Untitled workout"}</div>
-          <div className="mt-0.5 text-xs text-text-muted">{fmtDate(c.start_time)}</div>
+          <div className="truncate font-[600]">{c.title || "Workout"}</div>
+          <div className="text-[15px] text-soft">{fmtDate(c.start_time)}</div>
         </div>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => run(false)} disabled={busy !== null} className={btn}>
-            {busy === "preview" ? "Previewing…" : "Preview"}
+        <div className="flex gap-3">
+          <button type="button" onClick={() => run(true)} disabled={busy !== null} className="btn small">
+            {busy === "live" ? "Sending…" : "Send it now"}
           </button>
-          {!confirm ? (
-            <button
-              type="button"
-              onClick={() => setConfirm(true)}
-              disabled={busy !== null}
-              className="rounded-lg bg-teal/20 px-2.5 py-1 text-xs font-medium text-teal transition-colors hover:bg-teal/30 disabled:opacity-50"
-            >
-              Sync
-            </button>
-          ) : (
-            <span className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => run(true)}
-                disabled={busy !== null}
-                className="rounded-lg bg-teal/30 px-2.5 py-1 text-xs font-medium text-teal transition-colors hover:bg-teal/40 disabled:opacity-50"
-              >
-                {busy === "live" ? "Syncing…" : "Confirm"}
-              </button>
-              <button type="button" onClick={() => setConfirm(false)} disabled={busy !== null} className={btn}>
-                Cancel
-              </button>
-            </span>
-          )}
+          <button type="button" onClick={() => run(false)} disabled={busy !== null} className="ghost small">
+            {busy === "preview" ? "Looking…" : "Look first"}
+          </button>
         </div>
       </div>
       {result && !error && (
-        <div className="mt-1.5 text-xs text-text-secondary">
-          {result.dryRun ? "Preview: " : ""}
-          {DECISION_LABEL[result.dedupDecision] ?? result.dedupDecision}
-          {result.status === "synced" && result.garminActivityId
-            ? ` · Garmin ${result.garminActivityId}`
-            : ""}
-        </div>
+        <p className="mt-2" role="status">
+          {result.status === "synced" ? "It is on Garmin now." : (DECISION_LABEL[result.dedupDecision] ?? result.dedupDecision)}
+          {result.dryRun && " Nothing was sent."}
+        </p>
       )}
       {error && (
-        <div className="mt-1.5 text-xs text-danger" role="alert">
+        <p className="mt-2 text-alarm" role="alert">
           {error}
-        </div>
+        </p>
       )}
     </li>
   );
 }
 
 /**
- * The unsynced-workouts ("to sync") list on the workouts page. Fetches
- * /api/candidates (a read-only Hevy probe) on mount and offers a per-workout
- * Preview (dry-run) and gated Sync (live). Degrades quietly when Hevy is
- * unreachable or nothing is pending.
+ * The workouts that wait in Hevy, for a user who does not keep the sets (#918). With kept sets they
+ * are known here and stand in the list of all workouts. Without them this asks Hevy, through
+ * /api/candidates, after the page is there. Each one can be sent, or looked at without sending.
  */
 export function CandidatesList() {
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
@@ -163,27 +134,24 @@ export function CandidatesList() {
   const onSynced = (id: string) => setCandidates((cs) => cs.filter((c) => c.hevy_id !== id));
 
   return (
-    <section className="mb-8">
-      <h2 className="mb-3 text-lg font-semibold text-text">To sync</h2>
+    <Part title="Waiting in Hevy">
       {phase === "loading" ? (
-        <div className="rounded-lg border border-border bg-surface p-6 text-center text-sm text-text-muted">
-          Checking Hevy for unsynced workouts…
-        </div>
+        <Nothing>Asking Hevy for workouts that are not on Garmin…</Nothing>
       ) : candidates.length === 0 ? (
-        <div className="rounded-lg border border-border bg-surface p-6 text-center text-sm text-text-muted">
+        <Nothing>
           {demo
-            ? "The demo is not connected to a Hevy account, so there is nothing live to list here. The synced history below is sample data."
+            ? "The demo has no Hevy account, so nothing waits here."
             : note
-              ? `Couldn't load candidates: ${note}`
-              : "Everything from Hevy is already synced."}
-        </div>
+              ? `Hevy could not be asked. ${note}`
+              : "Nothing waits. Every workout in Hevy is on Garmin."}
+        </Nothing>
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-elevated">
+        <ul className="rows">
           {candidates.map((c) => (
             <CandidateRow key={c.hevy_id} c={c} onSynced={onSynced} />
           ))}
         </ul>
       )}
-    </section>
+    </Part>
   );
 }

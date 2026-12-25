@@ -15,6 +15,9 @@
  * only when `demoMode()` is true, before it would open the database.
  */
 
+import { demoHeartRate, demoSets } from "./demo-sets";
+import { setsOf, type DrawnWorkout, type PlannedWorkout } from "./drawn-workouts";
+
 /** A real ISO timestamp `days` (and optional `hours`) before `now`, which is this moment unless given. */
 export function agoIso(days: number, hours = 0, now = Date.now()): string {
   return new Date(now - days * 86_400_000 - hours * 3_600_000).toISOString();
@@ -250,74 +253,65 @@ export function demoStatus(): DemoStatus {
   };
 }
 
-export interface DemoHistoryRow {
-  hevy_id: string;
-  title: string;
-  synced_at: string | null;
-  resynced_at: string | null;
-  calories: number | null;
-  avg_hr: number | null;
-  garmin_activity_id: string | null;
-  status: string;
-}
-
-export interface DemoHistory {
-  dbConfigured: boolean;
-  total: number;
-  rows: DemoHistoryRow[];
-}
-
-export function demoHistory(): DemoHistory {
-  const at = clock();
-  const rows = workoutsNewestFirst();
+/** The numbers over the list of all workouts. */
+export function demoCounts() {
   return {
-    dbConfigured: true,
-    total: totalSuccess(),
-    rows: rows.map((w) => ({
-      hevy_id: hevyId(w.n),
-      title: w.title,
-      synced_at: at.ago(w.offsetDays),
-      resynced_at: null,
-      calories: w.calories,
-      avg_hr: w.avg_hr,
-      garmin_activity_id: w.garmin_activity_id,
-      status: w.status,
-    })),
+    onGarmin: totalSuccess(),
+    week: syncedThisWeek(),
+    marked: countStatus("manual"),
+    skipped: countStatus("skipped"),
+    pending: 0,
+    routines: ROUTINES.length,
   };
 }
 
-export interface DemoWorkoutItem {
-  hevy_id: string;
-  title: string;
-  when: string | null;
-  state: string;
-  detail: string | null;
-  garmin_activity_id: string | null;
-  resynced_at: string | null;
-  kind: "terminal" | "pending";
-}
-
-export interface DemoWorkouts {
-  dbConfigured: boolean;
-  items: DemoWorkoutItem[];
-}
-
-export function demoWorkouts(): DemoWorkouts {
+/** The workouts with their sets, as the pages draw them, newest first. */
+export function demoDrawn(): DrawnWorkout[] {
   const at = clock();
-  const rows = workoutsNewestFirst();
-  return {
-    dbConfigured: true,
-    items: rows.map((w) => ({
-      hevy_id: hevyId(w.n),
-      title: w.title,
-      when: at.ago(w.offsetDays),
-      state: w.status,
-      detail: null,
-      garmin_activity_id: w.garmin_activity_id,
-      resynced_at: null,
-      kind: "terminal" as const,
-    })),
-  };
+  return workoutsNewestFirst().map((w) => ({
+    id: hevyId(w.n),
+    title: w.title,
+    when: at.ago(w.offsetDays, 2),
+    state: "garmin",
+    exercises: demoSets(w.title, w.offsetDays),
+    syncedAt: at.ago(w.offsetDays),
+    resyncedAt: null,
+    calories: w.calories,
+    heart: w.avg_hr,
+    garminId: w.garmin_activity_id,
+    problem: null,
+    kind: "terminal",
+    status: w.status,
+  }));
+}
+
+/** The heart rate of one of them. */
+export const demoHeart = (w: DrawnWorkout): number[] | null => (w.heart ? demoHeartRate(setsOf(w).length, w.heart) : null);
+
+/** The routines in the calendar, soonest first. */
+export function demoPlanned(): PlannedWorkout[] {
+  const at = clock();
+  return ROUTINES.filter((r) => r.scheduledInDays !== undefined)
+    .sort((a, b) => (a.scheduledInDays ?? 0) - (b.scheduledInDays ?? 0))
+    .map((r) => {
+      const day = at.ahead(r.scheduledInDays ?? 0);
+      return {
+        id: `demo-routine-${r.n}`,
+        title: r.title,
+        day,
+        when: `${day}T12:00:00.000Z`,
+        state: "next",
+        exercises: demoSets(r.title),
+        syncedAt: null,
+        resyncedAt: null,
+        calories: null,
+        heart: null,
+        garminId: null,
+        problem: null,
+        kind: "none",
+        status: "next",
+      };
+    });
 }
 
 interface RoutineSeed {
@@ -440,6 +434,7 @@ export interface DemoSetup {
   hevy: DemoConnection;
   garmin: DemoConnection;
   timezone: string | null;
+  byItself: boolean;
 }
 
 export function demoSetup(): DemoSetup {
@@ -449,5 +444,6 @@ export function demoSetup(): DemoSetup {
     hevy: { connected: true, connectedAt: at.ago(CONNECTED_OFFSET_DAYS) },
     garmin: { connected: true, connectedAt: at.ago(CONNECTED_OFFSET_DAYS) },
     timezone: null,
+    byItself: false,
   };
 }

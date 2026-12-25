@@ -2,147 +2,88 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Part } from "@/components/look/scene";
+import { CategorySelect, saveName, type CategoryOption } from "@/components/mapping-form";
 import { withBasePath } from "@/lib/base-path";
 
-interface CategoryOption {
-  id: number;
-  name: string;
-}
 interface Unmapped {
   name: string;
   count: number;
 }
 
 /**
- * The "Unmapped exercises" card — exercises in recent Hevy workouts that don't
- * map to a Garmin FIT category (they show as "Unknown" on Garmin). Fetches
- * /api/unmapped-exercises (read-only) on mount and offers a per-exercise
- * quick-map form (category + sub ID → POST /api/mapping). Hidden when there are
- * none. Mirrors the Python unmapped-exercises card.
+ * The exercises that Garmin shows as "Unknown", because nothing says which of its names they have.
+ * /api/unmapped-exercises reads the workouts in Hevy, so this comes after the page. It is not there
+ * when every exercise has a name.
  */
 export function UnmappedCard({ categories }: { categories: CategoryOption[] }) {
   const router = useRouter();
-  const [phase, setPhase] = useState<"loading" | "ready">("loading");
   const [items, setItems] = useState<Unmapped[]>([]);
 
   useEffect(() => {
-    let alive = true;
+    let here = true;
     fetch(withBasePath("/api/unmapped-exercises"))
       .then((r) => r.json())
       .then((d: { unmapped?: Unmapped[] }) => {
-        if (!alive) return;
-        setItems(Array.isArray(d.unmapped) ? d.unmapped : []);
-        setPhase("ready");
+        if (here) setItems(Array.isArray(d.unmapped) ? d.unmapped : []);
       })
-      .catch(() => alive && setPhase("ready"));
+      .catch(() => {});
     return () => {
-      alive = false;
+      here = false;
     };
   }, []);
 
-  if (phase === "loading" || items.length === 0) return null;
-
+  if (items.length === 0) return null;
   return (
-    <section className="mb-8 rounded-xl border border-warm/40 bg-warm/10 p-4">
-      <div className="mb-2 flex items-center gap-2">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-warm" aria-hidden="true">
-          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-          <line x1="12" y1="9" x2="12" y2="13" />
-          <line x1="12" y1="17" x2="12.01" y2="17" />
-        </svg>
-        <h2 className="text-sm font-semibold text-warm">{items.length} unmapped exercise{items.length === 1 ? "" : "s"}</h2>
-      </div>
-      <p className="mb-3 text-xs text-text-muted">
-        These show as &ldquo;Unknown&rdquo; on Garmin. Pick a category to map them.
-      </p>
-      <ul className="space-y-2">
+    <Part
+      title={items.length === 1 ? "One exercise has no name on Garmin" : `${items.length} exercises have no name on Garmin`}
+      under="Garmin shows them as Unknown. Choose a group, and the next workout takes it along."
+    >
+      <ul className="rows max-w-[1000px]">
         {items.map((it) => (
-          <UnmappedRow key={it.name} item={it} categories={categories} onMapped={() => router.refresh()} />
+          <Row
+            key={it.name}
+            item={it}
+            categories={categories}
+            done={() => {
+              setItems((all) => all.filter((x) => x.name !== it.name));
+              router.refresh();
+            }}
+          />
         ))}
       </ul>
-    </section>
+    </Part>
   );
 }
 
-function UnmappedRow({
-  item,
-  categories,
-  onMapped,
-}: {
-  item: Unmapped;
-  categories: CategoryOption[];
-  onMapped: () => void;
-}) {
+function Row({ item, categories, done }: { item: Unmapped; categories: CategoryOption[]; done: () => void }) {
   const [category, setCategory] = useState(categories[0]?.id ?? 0);
   const [sub, setSub] = useState("0");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const [wrong, setWrong] = useState<string | null>(null);
 
-  async function map() {
+  async function save() {
     setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(withBasePath("/api/mapping"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hevy_name: item.name, category, subcategory: Number.parseInt(sub || "0", 10) }),
-      });
-      const d = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-      if (!res.ok || !d.ok) {
-        setError(d.error ?? `Request failed (${res.status}).`);
-        return;
-      }
-      setDone(true);
-      onMapped();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    const answer = await saveName(item.name, category, sub);
+    setBusy(false);
+    setWrong(answer);
+    if (!answer) done();
   }
 
-  if (done) return null;
-
   return (
-    <li className="rounded-lg border border-border bg-surface p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium text-text">{item.name}</div>
-          <div className="text-xs text-text-muted">{item.count}× in recent workouts</div>
-        </div>
-        <select
-          value={category}
-          onChange={(e) => setCategory(Number.parseInt(e.target.value, 10))}
-          aria-label={`Category for ${item.name}`}
-          className="rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-text focus:border-teal focus:outline-none"
-        >
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name} ({c.id})
-            </option>
-          ))}
-        </select>
-        <input
-          type="number"
-          min={0}
-          value={sub}
-          onChange={(e) => setSub(e.target.value)}
-          aria-label={`Sub ID for ${item.name}`}
-          className="w-16 rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-text focus:border-teal focus:outline-none"
-        />
-        <button
-          type="button"
-          onClick={map}
-          disabled={busy}
-          className="rounded-lg bg-teal/20 px-3 py-1.5 text-xs font-medium text-teal transition-colors hover:bg-teal/30 disabled:opacity-50"
-        >
-          {busy ? "…" : "Map"}
-        </button>
-      </div>
-      {error && (
-        <p className="mt-1.5 text-xs text-danger" role="alert">
-          {error}
+    <li className="grid items-center gap-x-5 gap-y-3 py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_130px_auto]">
+      <span className="min-w-0">
+        <span className="block font-[650] text-hot">{item.name}</span>
+        <span className="block text-soft">{item.count === 1 ? "in one workout" : `in ${item.count} workouts`}</span>
+      </span>
+      <CategorySelect categories={categories} value={category} onChange={setCategory} aria-label={`Group on Garmin for ${item.name}`} />
+      <input type="number" min={0} value={sub} onChange={(e) => setSub(e.target.value)} aria-label={`Number in the group for ${item.name}`} className="field" />
+      <button type="button" onClick={save} disabled={busy} className="btn">
+        {busy ? "Saving" : "Save"}
+      </button>
+      {wrong && (
+        <p role="alert" className="font-[650] text-alarm md:col-span-4">
+          {wrong}
         </p>
       )}
     </li>

@@ -1,15 +1,19 @@
+import { connection } from "next/server";
+import { ConnectGarmin } from "@/components/connect-garmin";
+import { ConnectHevy } from "@/components/connect-hevy";
+import { IntentLink } from "@/components/intent-link";
+import { CableCar } from "@/components/look/pictures";
+import { NoDatabase, Scene } from "@/components/look/scene";
+import { Opened } from "@/components/opened";
+import { SetupTimezone } from "@/components/setup-timezone";
+import { authEnabled, productionRuntime } from "@/lib/auth";
+import { loadGarminConnection, loadHevyConnection, type Connection } from "@/lib/connections";
 import { getDb } from "@/lib/db";
 import { demoMode } from "@/lib/demo";
 import { demoSetup } from "@/lib/demo-data";
-import { authEnabled, productionRuntime } from "@/lib/auth";
-import { loadGarminConnection, loadHevyConnection, type Connection } from "@/lib/connections";
-import { ConnectHevy } from "@/components/connect-hevy";
-import { ConnectGarmin } from "@/components/connect-garmin";
 import { directGarminLogin } from "@/lib/direct-login-flag";
-import { SetupTimezone } from "@/components/setup-timezone";
-
 import { displayZone, formatWhen } from "@/lib/display-time";
-import { connection } from "next/server";
+import { loadSyncPlan } from "@/lib/look/page-data";
 
 // Self-hosted, this reads Postgres per request and renders dynamically. The public
 // demo has no database and serves fixed sample data, so it prerenders as a static
@@ -22,10 +26,12 @@ interface SetupData {
   garmin: Connection;
   /** user_profile.timezone, or null when nothing has been chosen yet (#639). */
   timezone: string | null;
+  /** Whether something starts a sync without a press: the schedule of the settings, or the server's own. */
+  byItself: boolean;
 }
 
 const NONE: Connection = { connected: false, connectedAt: null };
-const EMPTY: SetupData = { dbConfigured: false, hevy: NONE, garmin: NONE, timezone: null };
+const EMPTY: SetupData = { dbConfigured: false, hevy: NONE, garmin: NONE, timezone: null, byItself: false };
 
 async function loadSetup(): Promise<SetupData> {
   if (demoMode()) return demoSetup();
@@ -35,84 +41,63 @@ async function loadSetup(): Promise<SetupData> {
   } catch {
     return EMPTY;
   }
-  const [hevy, garmin, profile] = await Promise.all([
+  const [hevy, garmin, profile, plan] = await Promise.all([
     loadHevyConnection(sql),
     loadGarminConnection(sql),
     sql`SELECT value FROM app_cache WHERE key = 'user_profile' LIMIT 1`.catch(
       () => [] as Array<{ value: unknown }>,
     ),
+    loadSyncPlan(sql),
   ]);
   const raw = profile[0]?.value;
   const tz =
     raw && typeof raw === "object" && typeof (raw as { timezone?: unknown }).timezone === "string"
       ? ((raw as { timezone: string }).timezone.trim() || null)
       : null;
-  return { dbConfigured: true, hevy, garmin, timezone: tz };
-}
-
-/**
- * `labels` exists because a timezone is not a connection (#639). Reusing this
- * dot unchanged put "Not connected" under the Timezone heading, which reads as
- * a broken integration rather than a field nobody has filled in yet.
- */
-function StatusDot({
-  connected,
-  labels = ["Connected", "Not connected"],
-  tone = "bg-danger",
-}: {
-  connected: boolean;
-  labels?: [string, string];
-  /** A missing timezone is not a failure, so it should not be red like one. */
-  tone?: string;
-}) {
-  return (
-    <span className="inline-flex items-center gap-2">
-      <span
-        className={`inline-block h-2.5 w-2.5 rounded-full ${connected ? "bg-success" : tone}`}
-        aria-hidden
-      />
-      <span className={`text-xs ${connected ? "text-success" : "text-text-muted"}`}>
-        {connected ? labels[0] : labels[1]}
-      </span>
-    </span>
-  );
+  return { dbConfigured: true, hevy, garmin, timezone: tz, byItself: plan.enabled || plan.serverSchedule !== null };
 }
 
 /* A production deploy with no password: the proxy serves only this page and the login page
    (#550), so the connect forms would only fail. Say what to do instead. */
 function SetPasswordFirst() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 md:px-6">
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold text-text">Set a password first</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          This deployment has no dashboard password, so it serves nothing but this page.
-        </p>
-      </header>
-      <section
-        data-testid="set-password-first"
-        className="rounded-xl border border-warm/40 bg-warm/10 p-5 text-sm text-text"
-      >
-        <ol className="list-decimal space-y-2 pl-5">
+    <Scene title="Set a password first" under="This website has no password yet, so it shows nothing but this page." picture={<CableCar hevy={false} garmin={false} />}>
+      <section data-testid="set-password-first" className="edge max-w-[80ch] pt-10">
+        <ol className="list-decimal space-y-3 pl-6">
           <li>
-            In Vercel open your project, then <strong>Settings</strong> then{" "}
-            <strong>Environment Variables</strong>.
+            Open your project in Vercel, then <strong>Settings</strong>, then <strong>Environment Variables</strong>.
           </li>
           <li>
-            Add <code className="rounded bg-surface px-1">H2G_PASSWORD</code> with a password of your
-            choice. Optionally add{" "}
-            <code className="rounded bg-surface px-1">HEVY2GARMIN_SECRET</code> (32 random characters)
-            to sign the session cookie.
+            Add <code className="font-[650]">H2G_PASSWORD</code> with a password you choose. You may also add <code className="font-[650]">HEVY2GARMIN_SECRET</code> (32 random characters), which signs the cookie of your session.
           </li>
-          <li>Redeploy, come back here and sign in. Setup continues after that.</li>
+          <li>Deploy again, come back here and sign in.</li>
         </ol>
-        <p className="mt-4 text-xs text-text-muted">
-          Self-hosting with Docker or <code className="rounded bg-surface px-1">next start</code>: put
-          the same variables in the environment. The README section &quot;Securing the dashboard&quot;
-          has the details.
+        <p className="mt-6 text-soft">
+          With Docker or <code>next start</code> the same two go into the environment. The README says more under &quot;Securing the dashboard&quot;.
         </p>
       </section>
-    </main>
+    </Scene>
+  );
+}
+
+function titleOf(hevy: boolean, garmin: boolean, byItself: boolean): { title: string; under: string } {
+  if (hevy && garmin)
+    return {
+      title: "Both apps are connected",
+      under: byItself ? "Every workout travels by itself now" : "Press Sync now on the start page to send your workouts, or let them travel by themselves in the settings",
+    };
+  if (hevy) return { title: "Now connect Garmin", under: "Then your workouts travel from Hevy to Garmin" };
+  if (garmin) return { title: "Now connect Hevy", under: "Then your workouts travel from Hevy to Garmin" };
+  return { title: "Connect two apps", under: "Then your workouts travel from Hevy to Garmin" };
+}
+
+function Side({ title, under, className = "", children }: { title: string; under: React.ReactNode; className?: string; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className={`md:text-center ${className}`}>
+      <h2 className="text-[22px] leading-tight tracking-[-0.02em] md:text-[30px]">{title}</h2>
+      <p className="mb-4 mt-1 md:mb-6 md:mt-2">{under}</p>
+      {children}
+    </section>
   );
 }
 
@@ -125,62 +110,43 @@ export default async function SetupPage() {
   const data = await loadSetup();
   // The dates on this page are in the zone saved in the profile (#882).
   const zone = displayZone(data.timezone);
-  const hevyConnected = data.hevy.connected;
-  const garminConnected = data.garmin.connected;
+  const hevy = data.hevy.connected;
+  const garmin = data.garmin.connected;
+  const since = (c: Connection) => (c.connectedAt ? `Connected ${formatWhen(c.connectedAt, zone, "date")}.` : "Connected");
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 md:px-6">
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold text-text">Setup</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          Connect Hevy and Garmin so your workouts can sync.
-        </p>
-      </header>
-
-      {!data.dbConfigured && (
-        <div className="mb-6 rounded-lg border border-warm/40 bg-warm/10 p-4 text-sm text-warm">
-          No database is configured (DATABASE_URL is unset).
-        </div>
-      )}
-
-      {/* Hevy */}
-      <section className="mb-6 rounded-xl border border-border bg-surface-elevated p-5">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-text">Hevy</h2>
-          <StatusDot connected={hevyConnected} />
-        </div>
-        {hevyConnected && data.hevy.connectedAt && (
-          <p className="mb-3 text-xs text-text-muted">
-            Connected {formatWhen(data.hevy.connectedAt, zone, "date")}.
-          </p>
-        )}
-        <ConnectHevy connected={hevyConnected} />
-      </section>
-
-      {/* Garmin */}
-      <section className="rounded-xl border border-border bg-surface-elevated p-5">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-text">Garmin Connect</h2>
-          <StatusDot connected={garminConnected} />
-        </div>
-        {garminConnected && data.garmin.connectedAt && (
-          <p className="mb-3 text-xs text-text-muted">
-            Connected {formatWhen(data.garmin.connectedAt, zone, "date")}.
-          </p>
-        )}
-        <ConnectGarmin connected={garminConnected} directLogin={directGarminLogin()} />
-      </section>
-
-      {/* Timezone (#639). Last, because it only matters once something can sync,
-          and first-time users should not meet a text field before the two
-          connections that actually gate everything. */}
-      <section className="mt-6 rounded-xl border border-border bg-surface-elevated p-5">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-text">Timezone</h2>
-          <StatusDot connected={data.timezone !== null} labels={["Set", "Not set"]} tone="bg-text-muted" />
-        </div>
-        <SetupTimezone current={data.timezone} />
-      </section>
-    </main>
+    <Scene
+      {...titleOf(hevy, garmin, data.byItself)}
+      action={
+        hevy &&
+        garmin && (
+          <IntentLink href="/dashboard" className="btn">
+            Go to your workouts
+          </IntentLink>
+        )
+      }
+      picture={<CableCar hevy={hevy} garmin={garmin} />}
+    >
+      {!data.dbConfigured && <NoDatabase>Set it first, because the connections are kept there.</NoDatabase>}
+      {/* On a wide screen the two apps stand under their mountains. On a phone the timezone comes
+          last, because the two connections matter first (#639). */}
+      <div className="grid gap-x-10 gap-y-12 px-6 pb-14 pt-10 md:grid-cols-3 md:px-[10.7%] md:pt-11">
+        <Side title="Hevy" under={hevy ? since(data.hevy) : "Paste the key from your Hevy settings"}>
+          <Opened label={hevy ? "Change the key" : "Connect Hevy"} first={!hevy}>
+            <ConnectHevy connected={hevy} />
+          </Opened>
+        </Side>
+        <Side title="Garmin" under={garmin ? since(data.garmin) : "Sign in with your Garmin account"} className="md:order-3">
+          <Opened label={garmin ? "Sign in again" : "Connect Garmin"} first={hevy && !garmin}>
+            <ConnectGarmin connected={garmin} directLogin={directGarminLogin()} />
+          </Opened>
+        </Side>
+        <Side title="Your timezone" under={data.timezone ?? "So every workout has the right hour"} className="md:order-2">
+          <Opened label={data.timezone ? "Change it" : "Choose"} first={hevy && garmin && data.timezone === null}>
+            <SetupTimezone current={data.timezone} />
+          </Opened>
+        </Side>
+      </div>
+    </Scene>
   );
 }

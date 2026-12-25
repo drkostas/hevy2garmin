@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="Dashboard" width="800">
+  <img src="docs/screenshots/start.png" alt="The start page. Each group of mountains is one workout, and snow means it is on Garmin" width="800">
 </p>
 
 > **Hevy Pro required.** The Hevy API is only available with a [Hevy Pro](https://hevyapp.com) subscription. Without it, hevy2garmin cannot access your workouts.
@@ -47,11 +47,15 @@ Hevy is great for tracking gym workouts but doesn't sync to Garmin. This tool br
 
 ## Screenshots
 
-| Workouts | Routines |
+| The start page at night | One workout |
 |----------|----------|
-| ![Workouts](docs/screenshots/workouts.png) | ![Routines](docs/screenshots/routines.png) |
-| **Heart rate timeline** | **Exercise mappings** |
-| ![Heart rate timeline](docs/screenshots/hr-chart.png) | ![Exercise mappings](docs/screenshots/mappings.png) |
+| ![The start page at night](docs/screenshots/start-night.png) | ![One workout, a mountain for each exercise](docs/screenshots/workout.png) |
+| **All workouts** | **Routines** |
+| ![All workouts, as towers of plates](docs/screenshots/workouts.png) | ![Routines](docs/screenshots/routines.png) |
+
+The pictures are drawn from your own sets. Snow on a mountain means the workout is on Garmin, yellow
+means it waits, red means it did not arrive, and a white outline is a planned routine. The website is
+light or dark like your device.
 
 These are from the [live demo](https://hevy2garmin-demo.gkos.dev), so they show the
 current dashboard with sample data.
@@ -96,12 +100,12 @@ Sign up at [github.com](https://github.com/signup). You'll use this to sign into
 
 Click **Continue to Dashboard**, then **Visit** to open your app. Bookmark this URL -- it's your dashboard.
 
-The setup page walks you through it: paste your Hevy API key from step 1, then enter your Garmin email and password and click **Connect**.
+The first page asks for both: click **Connect Hevy** and paste your Hevy API key from step 1, then click **Connect Garmin** and enter your Garmin email and password.
 
 - If your Garmin account **does not** have 2FA enabled, you're connected in a second. That's it.
-- If your Garmin account **has 2FA enabled**, Garmin emails you a 6-digit code. A code input appears on the page, paste the code, click **Verify**. Done.
+- If your Garmin account **has 2FA enabled**, Garmin emails you a 6-digit code. A code input appears on the page, paste the code, click **Send the code**. Done.
 
-Then click **Save & Continue**.
+When both are connected, click **Go to your workouts**.
 
 Garmin blocks automated logins from cloud servers (AWS, Azure, Vercel), so hevy2garmin routes the login through a Cloudflare Worker that runs on Cloudflare's edge network. Garmin accepts those IPs, so the whole flow happens in a single click from the dashboard -- no browser tab switching, no URL copying.
 
@@ -109,11 +113,11 @@ Garmin blocks automated logins from cloud servers (AWS, Azure, Vercel), so hevy2
 
 **Step 6: Sync your workouts**
 
-You're on the dashboard. Click **Sync All Workouts** to backfill your history. The app syncs one workout at a time (you can close the page and come back, it picks up where it left off).
+You're on the start page. Click **Sync now**, then **Send all that wait** to backfill your history. The app syncs one workout at a time (you can close the page and come back, it picks up where it left off). To see first what would go, click **Look first, send nothing**.
 
 > **EU users:** If you see an upload consent error, go to [Garmin Connect Settings](https://connect.garmin.com/modern/settings) > scroll to **Data** > enable **Device Upload**. This is a one-time Garmin GDPR requirement.
 
-To keep future workouts syncing automatically, toggle **Auto-sync** on the dashboard. The first time, it asks for a GitHub token so it can schedule the job on your fork: create one with `repo` and `workflow` scopes [here](https://github.com/settings/tokens/new?scopes=repo,workflow&description=hevy2garmin) (set **Expiration** to **No expiration** so it doesn't stop later), paste it into **Settings**, then turn **Auto-sync** on. It syncs new workouts every 2 hours.
+To keep future workouts syncing automatically, open **Settings**. It needs a GitHub token so it can schedule the job on your fork: create one with `repo` and `workflow` scopes [here](https://github.com/settings/tokens/new?scopes=repo,workflow&description=hevy2garmin) (set **Expiration** to **No expiration** so it doesn't stop later), paste it under **GitHub token**, switch **Sync by itself** on and click **Save settings**. It syncs new workouts every 2 hours.
 
 > **Sync timing:** hevy2garmin waits `sync.grace_period_minutes` (default 120)
 > after a workout ends before syncing it automatically, so your Garmin watch
@@ -525,6 +529,8 @@ or set `merge_activity_types` directly in `config.json`:
 ```
 
 ## How It Works
+
+![Three sets checked in Hevy ride to hevy2garmin, get the exercise name that Garmin uses, the heart rate and the calories, and arrive on Garmin](docs/screenshots/way.gif)
 
 1. Pulls workouts from the Hevy API
 2. Maps each exercise to a Garmin FIT SDK category and subcategory (433+ built-in mappings, plus any custom ones you add)

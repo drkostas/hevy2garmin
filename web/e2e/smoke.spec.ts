@@ -27,20 +27,21 @@ test.describe("dashboard smoke (no database, password auth)", () => {
     await signIn(page, "test-pw");
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.locator("h1").first()).toBeVisible();
-    for (const path of ["/setup", "/routines", "/workouts", "/settings", "/history", "/mappings"]) {
+    for (const path of ["/setup", "/routines", "/workouts", "/settings", "/mappings"]) {
       const res = await page.goto(path);
       expect(res?.status(), `${path} status`).toBeLessThan(500);
       await expect(page.locator("h1").first()).toBeVisible();
     }
     await page.goto("/sync");
     await expect(page).toHaveURL(/\/dashboard/);
+    await page.goto("/history");
+    await expect(page).toHaveURL(/\/workouts$/);
   });
   test("every nav destination is reachable by clicking the nav", async ({ page }) => {
     // goto() proves a route renders; it says nothing about whether a user can
     // get there. Walk the nav itself so a broken Link, a wrong href or a nav
-    // that fails to render is caught. Both bars carry the same seven items and
-    // CSS shows exactly one, so scope to the visible nav to stay correct on the
-    // desktop and mobile projects alike.
+    // that fails to render is caught. A wide screen shows the pages in a bar, and
+    // a phone shows them after the menu is opened.
     await page.goto("/login");
     await signIn(page, "test-pw");
     await expect(page).toHaveURL(/\/dashboard/);
@@ -48,27 +49,27 @@ test.describe("dashboard smoke (no database, password auth)", () => {
     const destinations: [label: string, path: string][] = [
       ["Workouts", "/workouts"],
       ["Routines", "/routines"],
-      ["Mappings", "/mappings"],
-      ["History", "/history"],
+      ["Exercises", "/mappings"],
       ["Settings", "/settings"],
-      ["Setup", "/setup"],
-      ["Dashboard", "/dashboard"],
+      ["Start", "/dashboard"],
     ];
+    const opener = page.getByRole("button", { name: "Open the menu" });
 
     for (const [label, path] of destinations) {
-      // Not an exact name match: the mobile bar composes each link from an icon
-      // span and a label span, so its accessible name is "≡ Workouts" while the
-      // desktop bar's is "Workouts". Substring matching covers both, and no two
-      // labels are substrings of one another.
-      await page
-        .locator("nav:visible")
-        .getByRole("link", { name: label })
-        .click();
-      await expect(page, `nav "${label}" should land on ${path}`).toHaveURL(
-        new RegExp(`${path}$`),
-      );
+      const phone = await opener.isVisible();
+      if (phone) await opener.click();
+      await page.locator("nav:visible").getByRole("link", { name: label, exact: true }).click();
+      await expect(page, `nav "${label}" should land on ${path}`).toHaveURL(new RegExp(`${path}$`));
+      // The menu covers the page of a phone, so it has to be gone after a choice.
+      await expect(page.getByRole("dialog", { name: "Menu" })).toBeHidden();
       await expect(page.locator("h1").first()).toBeVisible();
     }
+
+    // The first visit is not in the menu. The settings lead to it.
+    await page.goto("/settings");
+    await page.getByRole("link", { name: "Change them" }).click();
+    await expect(page).toHaveURL(/\/setup$/);
+    await expect(page.locator("h1").first()).toBeVisible();
   });
 
   test("a wrong password stays on login with an error", async ({ page }) => {

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { ActionRow } from "@/components/action-row";
 import { withBasePath } from "@/lib/base-path";
 import type { KeptSets as Kept } from "@/lib/workout-sets";
 
@@ -9,11 +10,6 @@ import type { KeptSets as Kept } from "@/lib/workout-sets";
 const MAX_STEPS = 200;
 
 type Busy = null | "read" | "keep" | "delete";
-
-const button =
-  "rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-active disabled:opacity-50";
-const danger =
-  "rounded-lg border border-danger/50 px-3 py-1.5 text-xs font-medium text-danger transition-colors hover:bg-danger/15 disabled:opacity-50";
 
 /**
  * The settings card for the kept exercises and sets (#918): how many workouts are kept, reading
@@ -71,55 +67,44 @@ export function KeptSets({ initial }: { initial: Kept }) {
   const workouts = `${kept.count} ${kept.count === 1 ? "workout is" : "workouts are"}`;
 
   return (
-    <div className="mb-4 rounded-xl border border-border bg-surface-elevated p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1 basis-72">
-          <h3 className="text-sm font-semibold text-text">Exercises and sets</h3>
-          <p className="mt-0.5 text-xs text-text-muted" data-testid="kept-sets">
-            {kept.enabled
-              ? `${workouts} kept in your own database with the exercises, weights and repetitions, so a page can show what you lifted without asking Hevy again. Notes and photos are not kept.`
-              : "Not kept. A sync still sends the sets to Garmin, and this app does not remember them."}
-          </p>
-          {busy === "read" && (
-            <p className="mt-1 text-xs text-text-secondary" role="status">
-              Reading from Hevy, {kept.count} so far…
-            </p>
-          )}
-        </div>
-        {!kept.enabled ? (
-          <button type="button" disabled={busy !== null} className={button}
-            onClick={() => run("keep", async () => setKept(await ask("POST", "keep")))}>
+    <ActionRow
+      title="Exercises and sets"
+      said={busy === "read" && `Reading from Hevy, ${kept.count} so far`}
+      wrong={error}
+      buttons={
+        !kept.enabled ? (
+          <button type="button" disabled={busy !== null} className="btn" onClick={() => run("keep", async () => setKept(await ask("POST", "keep")))}>
             Keep them
           </button>
         ) : confirming ? (
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-text-muted">Delete all of them and stop keeping them?</span>
-            <button type="button" disabled={busy !== null} className={danger}
-              onClick={() => run("delete", async () => setKept(await ask("DELETE")))}>
-              {busy === "delete" ? "Deleting…" : "Delete"}
+          <>
+            <button type="button" disabled={busy !== null} className="btn alarm" onClick={() => run("delete", async () => setKept(await ask("DELETE")))}>
+              {busy === "delete" ? "Deleting" : "Delete all of them"}
             </button>
-            <button type="button" disabled={busy !== null} className={button} onClick={() => setConfirming(false)}>
+            <button type="button" disabled={busy !== null} className="ghost" onClick={() => setConfirming(false)}>
               Cancel
             </button>
-          </span>
+          </>
         ) : (
-          <span className="flex flex-wrap items-center gap-2">
+          <>
             {!kept.complete && (
-              <button type="button" disabled={busy !== null} className={button} onClick={() => run("read", read)}>
-                {busy === "read" ? "Reading…" : "Read the older ones"}
+              <button type="button" disabled={busy !== null} className="btn" onClick={() => run("read", read)}>
+                {busy === "read" ? "Reading" : "Read the older ones"}
               </button>
             )}
-            <button type="button" disabled={busy !== null} className={button} onClick={() => setConfirming(true)}>
+            <button type="button" disabled={busy !== null} className="ghost" onClick={() => setConfirming(true)}>
               Delete them
             </button>
-          </span>
-        )}
-      </div>
-      {error && (
-        <p className="mt-2 text-xs text-danger" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
+          </>
+        )
+      }
+    >
+      <p data-testid="kept-sets">
+        {kept.enabled
+          ? `${workouts} kept in your own database with the exercises, weights and repetitions, so a page can show what you lifted without asking Hevy again. Notes and photos are not kept.`
+          : "Not kept. A sync still sends the sets to Garmin, and this app does not remember them."}
+      </p>
+      {confirming && <p className="mt-1">hevy2garmin then keeps no new ones either, and the mountains become plain hills.</p>}
+    </ActionRow>
   );
 }

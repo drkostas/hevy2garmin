@@ -1,9 +1,13 @@
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import { NavBar } from "@/components/nav-bar";
 import { authEnabled } from "@/lib/auth";
 import { withBasePath } from "@/lib/base-path";
 import { clientErrorScript } from "@/lib/visit-counter";
 import "./globals.css";
+
+/** Archivo, one file for all weights. It is served from here, so no visitor asks a font service. */
+const archivo = localFont({ src: "./fonts/archivo.woff2", variable: "--font-archivo", weight: "100 900", display: "swap" });
 
 export const metadata: Metadata = {
   title: "hevy2garmin",
@@ -20,7 +24,11 @@ export const metadata: Metadata = {
 export const revalidate = 21600;
 
 export const viewport: Viewport = {
-  themeColor: "#0A1720",
+  // The sky of globals.css, so the bar of the phone has the colour of the page.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#35b0f5" },
+    { media: "(prefers-color-scheme: dark)", color: "#121b5c" },
+  ],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -28,14 +36,16 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className={archivo.variable}>
       <head>
         {/* Optional error reports: forwarded only when a collector is configured. */}
         <script dangerouslySetInnerHTML={{ __html: clientErrorScript(withBasePath("/api/client-error")) }} />
       </head>
-      <body className="bg-base text-text min-h-screen antialiased">
-        <NavBar authEnabled={authEnabled()} />
-        <div className="pb-20 md:pb-0">{children}</div>
+      <body className="antialiased">
+        <div className="scene">
+          <NavBar authEnabled={authEnabled()} />
+          {children}
+        </div>
       </body>
     </html>
   );

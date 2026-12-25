@@ -5,7 +5,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }))
 
 import { SettingsForm } from "./settings-form";
 
-/** The Settings form's "Sync workout photos" toggle (#237). */
+/** The Settings form's "Send photos" switch (#237). */
 const props = (photosEnabled: boolean): Parameters<typeof SettingsForm>[0] => ({
   autoSyncEnabled: false,
   autoSyncInterval: 120,
@@ -36,16 +36,16 @@ function checkbox(html: string, text: string): string {
   return html.slice(at).match(/<input type="checkbox"[^>]*>/)![0];
 }
 
-describe("SettingsForm: Sync workout photos", () => {
-  it("shows the toggle, on, with what it does", () => {
+describe("SettingsForm: the photos of a workout", () => {
+  it("shows the switch, on, with what it does", () => {
     const html = renderToStaticMarkup(<SettingsForm {...props(true)} />);
-    expect(checkbox(html, "Sync workout photos")).toMatch(/checked=""/);
+    expect(checkbox(html, "Send photos")).toMatch(/checked=""/);
     expect(html).toContain("Videos are not synced.");
   });
 
   it("shows it off when the user turned it off", () => {
     const html = renderToStaticMarkup(<SettingsForm {...props(false)} />);
-    expect(checkbox(html, "Sync workout photos")).not.toMatch(/checked/);
+    expect(checkbox(html, "Send photos")).not.toMatch(/checked/);
   });
 });
 

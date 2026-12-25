@@ -3,8 +3,9 @@ import {
   agoIso,
   demoDashboard,
   demoStatus,
-  demoHistory,
-  demoWorkouts,
+  demoDrawn,
+  demoPlanned,
+  demoCounts,
   demoRoutines,
   demoMappings,
   demoSettings,
@@ -58,18 +59,21 @@ describe("demo data reads as current whenever it is read", () => {
     expect(s.syncedThisWeek).toBeGreaterThan(0);
   });
 
-  it("history holds all 25 rows, newest first", () => {
-    const h = demoHistory();
-    expect(h.total).toBe(25);
-    expect(h.rows).toHaveLength(25);
-    const times = h.rows.map((r) => new Date(r.synced_at!).getTime());
+  it("the drawn workouts are all 25, newest first, on Garmin and with their sets", () => {
+    const all = demoDrawn();
+    expect(all).toHaveLength(25);
+    const times = all.map((w) => new Date(w.when!).getTime());
     expect(times).toEqual([...times].sort((a, b) => b - a));
+    expect(all.every((w) => w.kind === "terminal" && w.state === "garmin")).toBe(true);
+    expect(all.every((w) => w.exercises.length > 0 && w.exercises.every((x) => x.sets.length > 0))).toBe(true);
+    expect(demoCounts().onGarmin).toBe(25);
   });
 
-  it("every workout item is terminal", () => {
-    const w = demoWorkouts();
-    expect(w.items).toHaveLength(25);
-    expect(w.items.every((i) => i.kind === "terminal")).toBe(true);
+  it("the planned workouts are ahead, soonest first", () => {
+    const days = demoPlanned().map((w) => w.day);
+    expect(days.length).toBeGreaterThan(0);
+    expect(days).toEqual([...days].sort());
+    expect(days[0] > new Date().toISOString().slice(0, 10)).toBe(true);
   });
 
   it("routines are five synced rows, two with a date that is still ahead", () => {
@@ -114,7 +118,7 @@ describe("one call reads the clock once (#877)", () => {
     let t = 1_800_000_000_000;
     return vi.spyOn(Date, "now").mockImplementation(() => t++);
   };
-  const builders = { demoDashboard, demoStatus, demoHistory, demoWorkouts, demoRoutines, demoSettings, demoSetup };
+  const builders = { demoDashboard, demoStatus, demoDrawn, demoPlanned, demoRoutines, demoSettings, demoSetup };
 
   afterEach(() => vi.restoreAllMocks());
 
@@ -138,7 +142,7 @@ describe("the sample dates move with the day (#871)", () => {
   afterEach(() => void vi.useRealTimers());
 
   it("a page built a week later shows every date a week later", () => {
-    const read = () => ({ dashboard: demoDashboard(), history: demoHistory(), workouts: demoWorkouts(), routines: demoRoutines() });
+    const read = () => ({ dashboard: demoDashboard(), drawn: demoDrawn(), planned: demoPlanned(), routines: demoRoutines() });
     const dates = (v: unknown) => (JSON.stringify(v).match(/\d{4}-\d{2}-\d{2}/g) ?? []).map((d) => Date.parse(d));
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-03-02T12:00:00Z"));
