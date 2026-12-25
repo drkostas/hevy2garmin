@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActionRow } from "@/components/action-row";
 import { ConnectGarmin } from "@/components/connect-garmin";
+import { IntentLink } from "@/components/intent-link";
 import { CableCar } from "@/components/look/pictures";
 import { Nothing, Part, Scene, Side } from "@/components/look/scene";
 import { Opened } from "@/components/opened";
@@ -97,7 +98,14 @@ export function TryOut({ directLogin }: { directLogin: boolean }) {
     setWho((w) => ({ ...w, garmin: true }));
   }
 
-  const keeps = "No workout and no password stays here, and a sign-in ends by itself within an hour.";
+  const keeps = (
+    <>
+      No workout and no password stays here, and a sign-in ends by itself within an hour.{" "}
+      <IntentLink href="/privacy" className="link">
+        What this site reads and keeps
+      </IntentLink>
+    </>
+  );
 
   const last = hevy && (
     <Part title={sent ? "Your last workouts in Hevy" : "Which one should go?"}>

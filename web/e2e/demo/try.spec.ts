@@ -53,6 +53,9 @@ for (const { size, width, height } of SCREENS) {
       await title("Try it with your own workout");
       await expect(page.getByRole("link", { name: "Sign in with Hevy" })).toHaveAttribute("href", "/api/try/hevy");
       await look("1-first");
+      await page.getByRole("link", { name: "What this site reads and keeps" }).click();
+      await title("What this site reads and keeps");
+      await look("5-privacy");
 
       state.hevy = true;
       await page.goto("/try");

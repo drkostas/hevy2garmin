@@ -9,9 +9,11 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/server", async (original) => ({ ...(await original<object>()), connection: async () => {} }));
 
+import PrivacyPage from "../privacy/page";
 import TryPage from "./page";
 
 const page = async () => renderToStaticMarkup(await TryPage());
+const notice = async () => renderToStaticMarkup(await PrivacyPage());
 
 describe("the page where a visitor tries hevy2garmin", () => {
   beforeEach(() => {
@@ -38,8 +40,13 @@ describe("the page where a visitor tries hevy2garmin", () => {
     vi.stubEnv("DEMO_MODE", "false");
     await expect(page()).rejects.toThrow("404");
   });
-  it("is off until the privacy notice can say who answers for it", async () => {
+  it("names who answers for the notice, and the notice is there exactly when the page is", async () => {
+    expect(await page()).toContain('href="/privacy"');
+    const html = await notice();
+    expect(html).toContain("Sam Example makes hevy2garmin and answers for this page.");
+    expect(html).toContain('href="mailto:privacy@example.org"');
     vi.stubEnv("PRIVACY_NOTICE_CONTACT", "");
     await expect(page()).rejects.toThrow("404");
+    await expect(notice()).rejects.toThrow("404");
   });
 });
