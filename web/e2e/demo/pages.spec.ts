@@ -37,6 +37,18 @@ for (const { size, width, height } of SCREENS) {
           await look(name);
         });
       }
+      await test.step("the way to Garmin, on the start page", async () => {
+        await page.goto("/dashboard");
+        const way = page.locator(".way");
+        await way.scrollIntoViewIfNeeded();
+        await way.screenshot({ path: `test-results/demo/pictures/way-${size}-${light}.png` });
+        // Without movement nothing moves, and with it the picture does.
+        const moving = () => page.evaluate(() => document.getAnimations().length);
+        expect.soft(await moving(), "a visitor who asks for less motion").toBe(0);
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await expect.poll(moving, "a visitor who does not").toBeGreaterThan(20);
+        await page.emulateMedia({ reducedMotion: "reduce" });
+      });
       await test.step("one workout, from the list", async () => {
         await page.goto("/workouts");
         // The list is drawn twice, for a wide screen and for a phone, and the page shows one.

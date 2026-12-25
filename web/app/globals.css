@@ -371,6 +371,66 @@ input.cell::-webkit-inner-spin-button {
   }
 }
 
+/* How a workout gets to Garmin (components/look/way.tsx). What is not on the screen is not drawn and
+   does not move. A narrow screen follows the cable car through the picture, and without movement it
+   shows the three places below each other. */
+.way {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 760px;
+}
+.way svg * {
+  transform-box: fill-box;
+}
+.way-camera {
+  margin-inline: auto;
+  max-width: 1440px;
+}
+.way-stills,
+.way-moving {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .way-steps {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    column-gap: 28px;
+  }
+}
+@media (max-width: 1023px) {
+  .way-camera {
+    --wide: min(1190px, 305vw);
+    margin: 0;
+    width: var(--wide);
+    max-width: none;
+  }
+}
+@media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
+  .way-camera {
+    display: none;
+  }
+  .way-stills {
+    display: block;
+    margin-inline: auto;
+    max-width: 520px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .way-moving {
+    display: inline;
+  }
+  .way-still {
+    display: none;
+  }
+  @media (max-width: 1023px) {
+    .way-steps {
+      display: grid;
+    }
+    .way-steps > li {
+      grid-area: 1 / 1;
+    }
+  }
+}
+
 /* The menu of a phone, which covers the whole screen. */
 .menu {
   margin: 0;
