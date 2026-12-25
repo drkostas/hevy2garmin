@@ -41,6 +41,7 @@ const ROUTINE_IDS = ROUTINES.map((r) => r.id);
 
 const PAGES: Array<{ name: string; path: string; phoneOnly?: boolean; act?: (page: Page) => Promise<void> }> = [
   { name: "start", path: "/dashboard" },
+  { name: "sync-now", path: "/dashboard", act: (page) => openBox(page, "Sync now", "Send your workouts to Garmin") },
   { name: "menu", path: "/dashboard", phoneOnly: true, act: (page) => press(page, "Open the menu", "Menu") },
   { name: "workouts", path: "/workouts" },
   { name: "workout", path: "/workouts/e2e-look-push" },
@@ -52,7 +53,7 @@ const PAGES: Array<{ name: string; path: string; phoneOnly?: boolean; act?: (pag
   { name: "workout-on-its-way", path: "/workouts/e2e-look-moving" },
   { name: "workout-waits", path: "/workouts/e2e-look-waits" },
   { name: "routines", path: "/routines" },
-  { name: "routine-open", path: "/routines", act: (page) => press(page, "Change Push", "Push") },
+  { name: "routine-open", path: "/routines", act: (page) => openBox(page, "Change Push", "Push") },
   { name: "exercises", path: "/mappings" },
   { name: "settings", path: "/settings" },
   { name: "connect", path: "/setup" },
@@ -64,6 +65,27 @@ async function press(page: Page, button: string, dialog: string): Promise<void> 
     await page.getByRole("button", { name: button, exact: true }).click({ timeout: 1_000 });
     await expect(page.getByRole("dialog", { name: dialog, exact: true })).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
+}
+
+/** How far two CSS colours of the form rgb(r, g, b) are apart, from 1 (the same) to 21 (black on white). */
+function contrast(a: string, b: string): number {
+  const light = (css: string) =>
+    (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).reduce((sum, c, i) => {
+      const v = c / 255;
+      return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    }, 0);
+  const [low, high] = [light(a), light(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+}
+
+/** Opens a box, whose first button has to stand out from it. By day it was once dark blue on dark blue. */
+async function openBox(page: Page, button: string, dialog: string): Promise<void> {
+  await press(page, button, dialog);
+  const [colour, ground] = await page.locator("dialog[open]").evaluate((box) => [
+    getComputedStyle(box.querySelector(".btn")!).backgroundColor,
+    getComputedStyle(box).backgroundColor,
+  ]);
+  expect(contrast(colour, ground), `${colour} on ${ground}`).toBeGreaterThan(3);
 }
 
 let sql: ReturnType<typeof postgres>;

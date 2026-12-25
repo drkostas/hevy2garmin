@@ -191,14 +191,14 @@ h3 {
 .ghost {
   border-color: currentColor;
 }
-.floor .btn {
+:is(.floor, .sheet) .btn {
   background: var(--on);
   color: var(--floor);
 }
-.floor .btn.alarm {
+:is(.floor, .sheet) .btn.alarm {
   background: var(--alarm);
 }
-.floor .ghost.alarm {
+:is(.floor, .sheet) .ghost.alarm {
   color: var(--alarm);
 }
 .btn:hover,
