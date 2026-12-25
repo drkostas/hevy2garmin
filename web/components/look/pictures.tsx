@@ -46,6 +46,11 @@ function Range({ all, base, state }: { all: Mountain[]; base: number; state: Dra
     ));
 }
 
+/** A workout that is still ahead. */
+function Ahead({ all, base, wide }: { all: Mountain[]; base: number; wide: boolean }) {
+  return <path d={outlinePath(all, base)} fill="var(--sky)" stroke="var(--next)" strokeWidth={wide ? 3 : 1.8} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
+}
+
 /** A workout with everything the chain and the towers say about it. */
 export interface Column {
   id: string;
@@ -86,6 +91,9 @@ function Today({ at, places }: { at: number; places: number }) {
   );
 }
 
+/** Where nobody has a workout yet, this shape stands for the first one. It is an outline, like every workout ahead. */
+const FIRST: DrawnSet[] = [60, 100, 75].map((kg, e) => ({ e, kg, reps: 1, secs: null }));
+
 function ChainDrawing({ columns, most, height, slope, className }: { columns: readonly Column[]; most: number; height: number; slope: number; className: string }) {
   const { shown, past, places } = split(columns, most);
   const scale = scaleOf(shown.map((c) => c.sets));
@@ -103,9 +111,12 @@ function ChainDrawing({ columns, most, height, slope, className }: { columns: re
   return (
     <div className={`relative ${className}`}>
       <svg viewBox={`0 0 ${places * w} ${height}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
+        {shown.length === 0 && (
+          <Ahead all={mountains(FIRST, { x0: w * 1.2, x1: w * 3.8, height: top * 0.86, slope: slope * 1.6, scale: scaleOf([FIRST]) })} base={height} wide={most === 8} />
+        )}
         {order.map(({ c, all }) =>
           c.state === "next" ? (
-            <path key={c.id} d={outlinePath(all, height)} fill="var(--sky)" stroke="var(--next)" strokeWidth={most === 8 ? 3 : 1.8} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            <Ahead key={c.id} all={all} base={height} wide={most === 8} />
           ) : (
             <g key={c.id}>
               <Range all={all} base={height} state={c.state} />

@@ -114,7 +114,11 @@ export default async function StartPage() {
       title={title}
       under={under}
       action={<SyncNow ready={data.hevyConnected && data.garminConnected} waiting={data.waiting || null} onServer={data.plan.serverSchedule !== null} />}
-      picture={<Chain columns={columns} label={`${data.workouts.length} workouts as mountains. The height of a mountain is the heaviest set of an exercise.`} />}
+      picture={<Chain columns={columns} label={
+            columns.length
+              ? `${data.workouts.length} workouts as mountains. The height of a mountain is the heaviest set of an exercise.`
+              : "The outline of three mountains, where the first workout will stand."
+          } />}
     >
       {!data.dbConfigured && <NoDatabase />}
       <ReadSets stale={data.stale} count={data.kept} />

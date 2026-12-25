@@ -356,7 +356,13 @@ export function RoutineBoard({ sent, today, configured }: { sent: BoardRoutine[]
   return (
     <Scene
       title="Routines"
-      under="Your plans from Hevy. A flag shows the day in Garmin's calendar."
+      under={
+        // A phone has no room for the flags, and there the whole line is the button.
+        <>
+          Your plans from Hevy. <span className="max-md:hidden">A flag shows the day in Garmin&apos;s calendar.</span>
+          <span className="md:hidden">Touch one to choose its day in Garmin&apos;s calendar.</span>
+        </>
+      }
       action={
         all.length > 3 && (
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search routines" className="field on-sky w-full md:!w-[260px]" />
