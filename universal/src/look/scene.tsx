@@ -50,6 +50,8 @@ export function Scene({ title, under, before, picture, children, reading }: Scen
         </View>
         <View style={{ flex: 1, paddingBottom: 40 }}>{children}</View>
       </ScrollView>
+      {/* The clock and the battery stay readable when the page moves under them. */}
+      <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: top, backgroundColor: palette.sky }} />
     </View>
   );
 }
@@ -126,7 +128,7 @@ export function Row({ name, under, value, mark, hot, first, onPress }: { name: s
 /** While the first answer is on its way, and when none came. */
 export function Waiting({ name, reading, before }: { name: string; reading: Reading<unknown>; before?: React.ReactNode }) {
   return reading.error ? (
-    <Scene title="No answer from your server" under={`${reading.error} Pull down to ask again.`} reading={{ ...reading, data: true }} before={before} />
+    <Scene title={reading.missing ? "This is not here" : "No answer from your server"} under={`${reading.error} Pull down to ask again.`} reading={{ ...reading, data: true }} before={before} />
   ) : (
     <Scene title={name} under="Asking your server." before={before} />
   );

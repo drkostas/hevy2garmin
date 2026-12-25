@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { Column, DrawnState, ExercisePeak } from "../../../web/lib/look/drawings";
 import type { DrawnSet } from "../../../web/lib/look/mountains";
+import { errorText } from "./error-text";
 
 /**
  * What the app reads from a hevy2garmin server, the one in web/. EXPO_PUBLIC_API_URL names it for a
@@ -85,15 +86,10 @@ export interface Reading<T> {
   data: T | null;
   /** Why the last question got no answer. `data` can still hold the answer from before. */
   error: string | null;
+  /** The server answered, and what was asked for does not exist. */
+  missing?: boolean;
   asking: boolean;
   again: () => void;
-}
-
-export function errorText(status: number, said: unknown): string {
-  if (status === 401 || status === 403) return "The server did not accept the token of this app.";
-  if (status === 404) return "The server does not know this screen, so it is older than the app. Update it and open this again.";
-  const words = (said as { error?: unknown } | null)?.error;
-  return typeof words === "string" ? words : `The server answered with error ${status}.`;
 }
 
 /** One screen's answer. It is asked for when the screen opens, on a pull, and after some time away. */
@@ -109,13 +105,13 @@ export function useScreen<T>(path: string): Reading<T> {
       const res = await fetch(`${API_BASE}/api/phone/${path}`, { headers: HEADERS });
       const said: unknown = await res.json().catch(() => null);
       if (!res.ok || said === null) {
-        tell((now) => ({ ...now, error: errorText(res.status, said), asking: false }));
+        tell((now) => ({ ...now, error: errorText(res.status, said), missing: res.status === 404, asking: false }));
         return;
       }
       kept.set(path, { data: said, at: Date.now() });
       tell(() => ({ data: said as T, error: null, asking: false }));
     } catch {
-      tell((now) => ({ ...now, error: `Nothing answers at ${API_BASE}.`, asking: false }));
+      tell((now) => ({ ...now, error: `Nothing answers at ${API_BASE}.`, missing: false, asking: false }));
     }
   }, [path]);
 
