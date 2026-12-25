@@ -25,8 +25,8 @@ export interface SlotState {
   id?: string;
   /** What Hevy has now, as a hash. */
   sent?: string;
-  /** A create was started and its answer is not known. */
-  creating?: boolean;
+  /** When a create was started whose answer is not known. */
+  creating?: string;
   /** The user deleted the routine in Hevy. */
   gone?: boolean;
 }
@@ -38,9 +38,6 @@ export interface NextState {
   /** Set after a write that failed. */
   failed?: boolean;
 }
-
-/** Each routine of this page ends its notes with this, so that it never takes one of the user's own for its own. */
-const MARK = "This routine changes after you do it.";
 
 type Client = Pick<HevyClient, "createRoutine" | "updateRoutine" | "getAllRoutines">;
 
@@ -59,7 +56,7 @@ export function toHevy(title: string, day: Today, ids: ReadonlyMap<string, strin
   return {
     routine: {
       title, folder_id: null,
-      notes: `${day.name}, about ${day.minutes} minutes.${day.leftOut.length ? ` Left out for the time: ${day.leftOut.join(", ")}.` : ""} ${MARK}`,
+      notes: `${day.name}, about ${day.minutes} minutes.${day.leftOut.length ? ` Left out for the time: ${day.leftOut.join(", ")}.` : ""} This routine changes after you do it.`,
       exercises: day.lifts.map((l) => {
         const id = ids.get(l.title);
         if (!id) throw new Error(`Hevy has no exercise ${l.title}.`);
@@ -88,7 +85,9 @@ export async function sendSlot(client: Client, state: SlotState, body: ReturnTyp
   const sent = createHash("sha256").update(JSON.stringify(body)).digest("hex");
   if (state.id && state.sent === sent) return state;
   let { id } = state;
-  if (!id && state.creating) id = (await client.getAllRoutines()).find((r) => r.title === body.routine.title && String(r.notes ?? "").endsWith(MARK))?.id;
+  // Hevy gives no notes back, so the time tells its own routine from one of the user's with the same name. Two clocks can differ a little.
+  const since = Date.parse(state.creating ?? "") - 60_000;
+  if (!id && state.creating) id = (await client.getAllRoutines()).find((r) => r.title === body.routine.title && Date.parse(r.created_at) >= since)?.id;
   if (id) {
     try {
       await client.updateRoutine(id, body);
@@ -97,7 +96,7 @@ export async function sendSlot(client: Client, state: SlotState, body: ReturnTyp
       throw err;
     }
   } else {
-    await save({ creating: true });
+    await save({ creating: new Date().toISOString() });
     id = idOf(await client.createRoutine(body));
     if (!id) throw new Error("Hevy created a routine and did not name it.");
   }

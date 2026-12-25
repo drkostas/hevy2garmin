@@ -7,7 +7,7 @@ const lift = (o: Partial<Today["lifts"][number]> = {}) => ({ name: "Bench", titl
 const day = (...lifts: ReturnType<typeof lift>[]): Today => ({ workout: 0, name: "Invented", minutes: 44, planned: 44, leftOut: [], lifts });
 const ids = new Map([["Bench Press (Barbell)", "AAAA1111"]]);
 const body = toHevy("Legs 45 min", day(lift()), ids);
-const client = () => ({ createRoutine: vi.fn(async () => ({ routine: [{ id: "r1" }] }) as never), updateRoutine: vi.fn(async () => ({}) as never), getAllRoutines: vi.fn(async () => [] as { id: string; title: string; notes?: string }[]) });
+const client = () => ({ createRoutine: vi.fn(async () => ({ routine: [{ id: "r1" }] }) as never), updateRoutine: vi.fn(async () => ({}) as never), getAllRoutines: vi.fn(async () => [] as { id: string; title: string; created_at: string }[]) });
 const save = async () => {};
 
 it("writes the warm-up, the sets, the repetitions and the rest in Hevy's shape", () => {
@@ -54,9 +54,9 @@ it("finds its own routine again when the answer to the create was lost, and neve
   const c = client(), saved: SlotState[] = [];
   c.createRoutine.mockRejectedValueOnce(new Error("connection lost"));
   await expect(sendSlot(c, {}, body, async (s) => saved.push(s))).rejects.toThrow("connection lost");
-  expect(saved).toEqual([{ creating: true }]);
-  const own = { id: "own", title: "Legs 45 min", notes: "Mine" };
-  c.getAllRoutines.mockResolvedValue([own, { id: "r9", title: "Legs 45 min", notes: body.routine.notes }]);
+  expect(saved).toEqual([{ creating: expect.any(String) }]);
+  const own = { id: "own", title: "Legs 45 min", created_at: new Date(Date.now() - 300_000).toISOString() };
+  c.getAllRoutines.mockResolvedValue([own, { id: "r9", title: "Legs 45 min", created_at: new Date().toISOString() }]);
   expect((await sendSlot(c, saved[0]!, body, save)).id).toBe("r9");
   expect(c.createRoutine).toHaveBeenCalledTimes(1);
   c.getAllRoutines.mockResolvedValue([own]);
