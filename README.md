@@ -530,6 +530,8 @@ or set `merge_activity_types` directly in `config.json`:
 
 ## How It Works
 
+![Three sets checked in Hevy ride to hevy2garmin, get the exercise name that Garmin uses, the heart rate and the calories, and arrive on Garmin](docs/screenshots/way.gif)
+
 1. Pulls workouts from the Hevy API
 2. Maps each exercise to a Garmin FIT SDK category and subcategory (433+ built-in mappings, plus any custom ones you add)
 3. Generates a structured FIT file with timing, sets, reps, weights, and calories
