@@ -41,7 +41,7 @@ export function toHevy(day: Today, ids: ReadonlyMap<string, string>) {
       exercises: day.lifts.map((l) => {
         const id = ids.get(l.title);
         if (!id) throw new Error(`Hevy has no exercise ${l.title}.`);
-        const note = l.kg === undefined ? "Choose a weight for these repetitions." : l.next ? `Take the next weight above ${l.kg} kg.` : l.change === "up" ? "More weight than last time." : null;
+        const note = l.kg === undefined ? "Choose a weight for these repetitions." : l.next ? `Take the next weight above ${l.kg} kg.` : l.change === "up" ? "More weight than last time." : l.until ? `Do ${l.until} or more in each set, then the weight goes up.` : null;
         return {
           exercise_template_id: id, superset_id: null, rest_seconds: l.rest, notes: note,
           sets: [

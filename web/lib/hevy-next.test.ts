@@ -21,6 +21,11 @@ it("writes no weight that it does not know", () => {
   expect(() => toHevy(day(lift({ title: "Unknown" })), ids)).toThrow("Unknown");
 });
 
+it("says how many repetitions bring the next weight, when its step is big", () => {
+  const [e] = toHevy(day(lift({ kg: 12, change: "same", until: 13 })), ids).routine.exercises;
+  expect([e!.notes, e!.sets[1]!.weight_kg]).toEqual(["Do 13 or more in each set, then the weight goes up.", 12]);
+});
+
 it("does nothing while it is off, and never writes the same thing twice", async () => {
   const c = client();
   expect(await sendNext(c, { on: false }, body, save)).toEqual({ on: false });
