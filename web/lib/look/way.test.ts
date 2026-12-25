@@ -22,14 +22,14 @@ describe("the clock of the picture that shows the way to Garmin", () => {
   });
 
   it("shows the words of one step at a time, and of every step", () => {
+    const gone = (css: string) => css.includes("opacity:0");
     const shows = (i: number, time: number) => {
       const frames = MOVES[`words${i + 1}`]!.frames;
-      return frames.filter(([at]) => at <= time).at(-1)![1] === "opacity:1" && frames.find(([at]) => at >= time)![1] === "opacity:1";
+      return !gone(frames.filter(([at]) => at <= time).at(-1)![1]) || !gone(frames.find(([at]) => at >= time)![1]);
     };
-    for (let i = 0; i < 5; i++) {
-      const middle = (STEPS[i]! + Math.min(STEPS[i + 1]!, 90)) / 2;
-      expect([0, 1, 2, 3, 4].filter((j) => shows(j, middle))).toEqual([i]);
-    }
+    const all = [0, 1, 2, 3, 4];
+    for (let time = 0.5; time < 100; time += 1) expect(all.filter((i) => shows(i, time)).length).toBeLessThanOrEqual(1);
+    for (const i of all) expect(shows(i, (STEPS[i]! + Math.min(STEPS[i + 1]!, 90)) / 2)).toBe(true);
   });
 
   it("stands still for a visitor whose device asks for less motion", () => {

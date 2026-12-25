@@ -60,15 +60,17 @@ const heart = (i: 0 | 1 | 2): Frame[] => {
   return [[0, at(0, 0)], [from, at(0, 0)], [from + 1.5, at(0.2, 1)], [from + 6, at(0.8, 1)], [from + 7.5, at(1, 0)], [100, at(1, 0)]];
 };
 
+/** One step is gone before the next one comes, so their words never lie over each other. */
 const step = (i: number): Frame[] => {
   const [from, to] = [STEPS[i]!, i === 4 ? AWAY : STEPS[i + 1]!];
+  const first = i === 0;
   return [
-    [0, i === 0 ? "opacity:1" : HIDDEN],
-    ...(i === 0 ? [] : ([[from, HIDDEN], [from + 1, "opacity:1"]] as Frame[])),
-    [to, "opacity:1"],
-    [to + 1, HIDDEN],
-    ...(i === 0 ? ([[BACK, HIDDEN]] as Frame[]) : []),
-    [100, i === 0 ? "opacity:1" : HIDDEN],
+    [0, first ? THERE : HIDDEN],
+    ...((first ? [] : [[from, HIDDEN], [from + 0.8, THERE]]) as Frame[]),
+    [to - 0.8, THERE],
+    [to, HIDDEN],
+    ...((first ? [[BACK, HIDDEN]] : []) as Frame[]),
+    [100, first ? THERE : HIDDEN],
   ];
 };
 

@@ -266,7 +266,7 @@ export function Way({ names }: { names: number }) {
     { title: "hevy2garmin fetches it", text: "It does that on its schedule, or when you press Sync now." },
     { title: "The exercises get Garmin's names", text: `It knows ${names} names from Hevy.` },
     { title: "Heart rate and calories come in", text: "They come from your watch. Without a heart rate it counts with 90 beats a minute." },
-    { title: "The workout is on Garmin", text: "Its mountain gets snow." },
+    { title: "hevy2garmin puts it on Garmin", text: "There the workout gets its snow." },
   ];
   return (
     <section aria-labelledby="way-title" className="way">

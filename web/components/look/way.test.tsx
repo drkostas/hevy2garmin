@@ -12,7 +12,7 @@ describe("Way", () => {
   });
 
   it("says each step in words, for those who do not see the picture", () => {
-    for (const words of ["You finish a workout in Hevy", "hevy2garmin fetches it", "458 names", "90 beats a minute", "The workout is on Garmin"]) {
+    for (const words of ["You finish a workout in Hevy", "hevy2garmin fetches it", "458 names", "90 beats a minute", "hevy2garmin puts it on Garmin"]) {
       expect(html).toContain(words);
     }
     expect(html).toContain('role="img"');
