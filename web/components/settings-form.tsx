@@ -62,7 +62,7 @@ function number(s: string): number | undefined {
 }
 
 /** One line of the settings: what it is, and the field with its value. */
-function Row({ label, hint, children }: { label: string; hint?: string; children: (id: string, hintId: string | undefined) => React.ReactNode }) {
+function Row({ label, hint, more, children }: { label: string; hint?: string; more?: React.ReactNode; children: (id: string, hintId: string | undefined) => React.ReactNode }) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   return (
@@ -76,13 +76,14 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
           {hint}
         </p>
       )}
+      {more}
     </div>
   );
 }
 
-function Switch({ label, hint, on, set }: { label: string; hint?: string; on: boolean; set: (v: boolean) => void }) {
+function Switch({ label, hint, more, on, set }: { label: string; hint?: string; more?: React.ReactNode; on: boolean; set: (v: boolean) => void }) {
   return (
-    <Row label={label} hint={hint}>
+    <Row label={label} hint={hint} more={more}>
       {(id, hintId) => <input type="checkbox" role="switch" id={id} aria-describedby={hintId} checked={on} onChange={(e) => set(e.target.checked)} className="switch" />}
     </Row>
   );
@@ -251,14 +252,21 @@ export function SettingsForm(p: Props) {
             </Row>
           ) : (
             <>
-              <Switch label="Sync by itself" hint={autoSync === p.autoSyncEnabled ? p.autoSyncSays.text : "Save to keep this."} on={autoSync} set={setAutoSync} />
-              {p.autoSyncSays.link && (
-                <p className="py-2">
-                  <a className="link" href={p.autoSyncSays.link.href} target="_blank" rel="noreferrer">
-                    {p.autoSyncSays.link.label}
-                  </a>
-                </p>
-              )}
+              <Switch
+                label="Sync by itself"
+                hint={autoSync === p.autoSyncEnabled ? p.autoSyncSays.text : "Save to keep this."}
+                more={
+                  p.autoSyncSays.link && (
+                    <p className="pb-2">
+                      <a className="link" href={p.autoSyncSays.link.href} target="_blank" rel="noreferrer">
+                        {p.autoSyncSays.link.label}
+                      </a>
+                    </p>
+                  )
+                }
+                on={autoSync}
+                set={setAutoSync}
+              />
               <Pick label="How often" value={String(interval)} set={(v) => setIntervalMin(Number.parseInt(v, 10))} disabled={!autoSync} options={[...new Set([...INTERVALS, interval])].sort((a, b) => a - b).map((m) => ({ value: String(m), label: every(m) }))} />
             </>
           )}

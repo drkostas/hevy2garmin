@@ -104,7 +104,7 @@ function productionRuntime(): boolean {
 /* The README's promise (Securing the dashboard, #550): without H2G_PASSWORD the app refuses to
    serve anything but the setup page, so a public URL is never open by accident. These are the
    only paths a production deploy answers while no password or secret is configured. /api/cron
-   carries its own bearer check (#473). */
+   carries its own bearer check (#473), and /api/scheduled-sync is the timer's. */
 const UNCONFIGURED_PATHS = [
   "/setup",
   "/login",
@@ -112,6 +112,7 @@ const UNCONFIGURED_PATHS = [
   "/api/logout",
   "/api/session-epoch",
   "/api/cron",
+  "/api/scheduled-sync",
   "/api/version",
   "/api/client-error",
 ];
@@ -182,7 +183,8 @@ const STATIC_PREFIX = /^\/(_next|favicon|manifest|icons|robots|sitemap)/;
    one existed. Signing in and out stays allowed so the demo can be browsed. */
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 // The try-out routes (#909) change nothing here: they write only to the visitor's own Garmin account.
-const DEMO_ALLOWED = ["/api/login", "/api/logout", "/api/client-error", "/api/try"];
+// /api/scheduled-sync answers the timer itself that a demo has nothing to do, so its runs are not listed as failed.
+const DEMO_ALLOWED = ["/api/login", "/api/logout", "/api/client-error", "/api/try", "/api/scheduled-sync"];
 // In the demo these read-only API answers are fixed sample data, so Vercel's CDN
 // can hold them and a page view need not re-invoke a function. These few are left
 // out: cron must run, session-epoch/login/logout are auth, version must stay fresh
