@@ -218,10 +218,12 @@ function TowersDrawing({ columns, most, plate, className }: { columns: readonly 
         {shown.map((c, i) => {
           const colour = c.state === "waits" ? "var(--hot)" : c.state === "failed" ? "var(--red)" : c.id === newest && c.state === "garmin" ? "var(--hot)" : "var(--m1)";
           const count = c.lifted ? platesOf(c.lifted, plate) : 1;
+          const bare = c.liftedText?.replace(/[^\d.,]/g, "") ?? "\u2013";
           const text = (
             <span className="mb-1.5 block text-center text-[15px] font-[650] tabular-nums lg:mb-3 lg:text-[clamp(16px,1.4vw,20px)]">
               <span className="max-lg:hidden">{c.liftedText ?? "\u2013"}</span>
-              <span className="lg:hidden">{c.liftedText?.replace(/[^\d.,]/g, "") ?? "\u2013"}</span>
+              {/* On a phone "10,839" is wider than a tower and would touch the line of today. */}
+              <span className={`lg:hidden ${bare.length > 5 ? "text-[13px]" : ""}`}>{bare}</span>
             </span>
           );
           return (
