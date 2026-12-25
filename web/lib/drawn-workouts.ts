@@ -5,20 +5,14 @@
  * `hevy_workouts` holds the sets, and `routine_schedules` the days that are still ahead. This puts
  * the four together, so every page draws the same workout the same way.
  */
+import type { DrawnState } from "./look/drawings";
 import type { DrawnSet } from "./look/mountains";
 import { ifNoTable } from "./missing-table";
 import type { Sql } from "./pending-store";
 import { parseStartDate } from "./sync-window";
 import { keptWorkout, type KeptExercise } from "./workout-sets";
 
-/**
- * garmin   it is on Garmin, and its mountains have snow
- * waits    it is in Hevy, and a sync will bring it, or is bringing it now
- * failed   an upload went wrong and somebody has to decide
- * left     the user left it out
- * next     a routine in Garmin's calendar
- */
-export type DrawnState = "garmin" | "waits" | "failed" | "left" | "next";
+export type { DrawnState };
 
 export interface DrawnExercise {
   title: string;

@@ -1,4 +1,5 @@
-import type { HevyStatus, MappingsData, WorkoutsData } from "../src/lib/api";
+import type { ExercisesData, SettingsData, StartData, WorkoutData, WorkoutsData } from "../src/lib/api";
+import type { Column, DrawnState } from "../../web/lib/look/drawings";
 
 /**
  * The example data behind the pictures of the app (.github/workflows/app-pictures.yml). Everything here
@@ -8,60 +9,135 @@ import type { HevyStatus, MappingsData, WorkoutsData } from "../src/lib/api";
  * web/app/api/phone-app.test.ts with what the server really sends. What each field of `screens` means
  * stands in app-pictures/pictures.mjs of soma-style.
  */
-const status = {
-  hevyConnected: true,
-  garminConnected: true,
-  totalSynced: 128,
-  syncedThisWeek: 3,
-  recent: [
-    { hevy_id: "example-2", title: "Push day", synced_at: "2026-03-20T12:00:00Z", calories: 412, status: "success" },
-    { hevy_id: "example-3", title: "Pull day", synced_at: "2026-03-18T12:00:00Z", calories: 387, status: "manual" },
-    { hevy_id: "example-6", title: "Leg day with a long name that does not fit on one line", synced_at: "2026-03-16T12:00:00Z", calories: 524, status: "success" },
-    { hevy_id: "example-5", title: "Upper body", synced_at: "2026-03-13T12:00:00Z", calories: 356, status: "failed" },
-    { hevy_id: "example-7", title: "Full body", synced_at: "2026-03-11T12:00:00Z", calories: 478, status: "success" },
-  ],
-} satisfies HevyStatus;
 
-const workout = { resynced_at: null, garmin_activity_id: null, detail: null, kind: "terminal" as const };
+/** A workout from its exercises, each a list of weights with the same number of repetitions. */
+function column(id: string, name: string, day: string, state: DrawnState, exercises: { reps: number; kg: number[] }[]): Column {
+  const sets = exercises.flatMap((x, e) => x.kg.map((kg) => ({ e, kg, reps: x.reps, secs: null })));
+  const lifted = sets.reduce((sum, s) => sum + s.kg * s.reps, 0);
+  const word = { garmin: "on Garmin", waits: "waits", failed: "not on Garmin", left: "left out", next: "in the calendar" }[state];
+  return {
+    id,
+    href: state === "next" ? null : `/workouts/${id}`,
+    name,
+    fullName: name,
+    day,
+    state,
+    word,
+    sets,
+    value: sets.length ? `${Math.max(...sets.map((s) => s.kg))} kg` : null,
+    lifted: lifted || null,
+    liftedText: lifted ? `${lifted.toLocaleString("en-US")} kg` : null,
+  };
+}
+
+const push = [{ reps: 8, kg: [60, 80, 82.5, 80] }, { reps: 10, kg: [50, 55, 55] }, { reps: 12, kg: [24, 26, 26] }, { reps: 12, kg: [30, 32.5] }];
+const pull = [{ reps: 5, kg: [90, 110, 120] }, { reps: 10, kg: [55, 60, 60] }, { reps: 12, kg: [18, 18, 20] }];
+const legs = [{ reps: 6, kg: [80, 100, 110, 110] }, { reps: 10, kg: [140, 160, 160] }, { reps: 12, kg: [45, 50, 50] }];
+const columns: Column[] = [
+  column("example-7", "Pull day", "Wed 11 Mar", "garmin", pull),
+  column("example-5", "Upper body", "Fri 13 Mar", "failed", push.slice(0, 2)),
+  column("example-6", "Leg day", "Mon 16 Mar", "garmin", legs),
+  column("example-3", "Pull day", "Wed 18 Mar", "garmin", pull),
+  column("example-2", "Push day", "Fri 20 Mar", "garmin", push),
+  column("example-1", "Leg day", "Sun 22 Mar", "waits", legs),
+  column("example-9", "Push day", "Tue 24 Mar", "next", push),
+];
+
+const start = {
+  title: "Upper body did not reach Garmin",
+  under: "The workout is safe in Hevy, and nothing is lost. Touch the red mountain's name to see what went wrong.",
+  columns,
+  newest: "example-1",
+} satisfies StartData;
+
 const workouts = {
-  dbConfigured: true,
-  workouts: [
-    { ...workout, hevy_id: "example-1", title: "Leg day", synced_at: null, calories: null, avg_hr: null, status: "uploading", kind: "pending" as const, detail: "Waiting for Garmin" },
-    { ...workout, hevy_id: "example-2", title: "Push day", synced_at: "2026-03-20T13:05:00Z", calories: 412, avg_hr: 118, garmin_activity_id: "1001", status: "success" },
-    { ...workout, hevy_id: "example-3", title: "Pull day", synced_at: "2026-03-18T13:10:00Z", calories: 387, avg_hr: 112, garmin_activity_id: "1002", status: "manual" },
-    { ...workout, hevy_id: "example-4", title: "Stretching", synced_at: "2026-03-17T08:00:00Z", calories: null, avg_hr: null, status: "skipped" },
-    { ...workout, hevy_id: "example-5", title: "Upper body", synced_at: "2026-03-13T13:20:00Z", calories: 356, avg_hr: 109, status: "failed", detail: "Garmin did not accept the file" },
+  title: "What you lifted",
+  under: "One plate is 500 kg, and an empty tower is a workout that is still ahead.",
+  columns,
+  plate: 500,
+  facts: [
+    { name: "On Garmin", value: "128" },
+    { name: "In the last 7 days", value: "3" },
+    { name: "Waiting", value: "1" },
+    { name: "Added by you", value: "4" },
+    { name: "Left out", value: "2" },
+    { name: "Routines on Garmin", value: "5" },
+  ],
+  listUnder: "Touch one to see its sets.",
+  list: [
+    ...columns.filter((c) => c.state !== "next").reverse().map((c) => ({ id: c.id, name: c.name, day: c.day, state: c.state, word: c.word, value: c.value })),
+    { id: "example-4", name: "Stretching after a very long day with a name that does not fit", day: "Tue 10 Mar", state: "left", word: "left out", value: null },
   ],
 } satisfies WorkoutsData;
 
-const mappings = {
-  dbConfigured: true,
-  customCount: 2,
-  builtinCount: 438,
-  custom: [
-    { hevy_name: "Sled Push", category: 32, subcategory: 5 },
-    { hevy_name: "Landmine Press", category: 24, subcategory: 11 },
+const workout = {
+  title: "Push day",
+  under: "Fri 20 Mar, on Garmin.",
+  sets: columns[4].sets,
+  state: "garmin",
+  value: "82.5 kg",
+  cloud: null,
+  problem: null,
+  facts: [
+    { name: "Heaviest set", value: "82.5 kg" },
+    { name: "Sets", value: "12" },
+    { name: "Lifted", value: "5,682 kg" },
+    { name: "Calories", value: "412" },
+    { name: "Average heart rate", value: "118" },
   ],
-  sample: [
-    { name: "Bench Press (Barbell)", category: 0, categoryName: "Bench Press" },
-    { name: "Squat (Barbell)", category: 28, categoryName: "Squat" },
-    { name: "Deadlift (Barbell)", category: 8, categoryName: "Deadlift" },
+  exercises: [
+    { title: "Bench Press (Barbell)", sets: [{ text: "60 kg × 8", warmup: true }, { text: "80 kg × 8", warmup: false }, { text: "82.5 kg × 8", warmup: false }, { text: "80 kg × 8", warmup: false }] },
+    { title: "Overhead Press (Barbell)", sets: [{ text: "50 kg × 10", warmup: false }, { text: "55 kg × 10", warmup: false }, { text: "55 kg × 10", warmup: false }] },
+    { title: "Incline Bench Press (Dumbbell)", sets: [{ text: "24 kg × 12", warmup: false }, { text: "26 kg × 12", warmup: false }, { text: "26 kg × 12", warmup: false }] },
+    { title: "Triceps Pushdown", sets: [{ text: "30 kg × 12", warmup: false }, { text: "32.5 kg × 12", warmup: false }] },
   ],
-} satisfies MappingsData;
+  heart: Array.from({ length: 60 }, (_, i) => Math.round(112 + 22 * Math.sin(i / 3.1) + i / 4)),
+} satisfies WorkoutData;
+
+const best = (kg: number, reps: number) => ({ e: 0, kg, reps, secs: null });
+const exercises = {
+  title: "Your exercises",
+  under: "Each mountain is the best set of one exercise. The words under it say what Garmin calls it.",
+  peaks: [
+    { name: "Leg Press (Machine)", best: best(160, 10), value: "160 kg", garmin: "Squat" },
+    { name: "Deadlift (Barbell)", best: best(120, 5), value: "120 kg", garmin: "Deadlift" },
+    { name: "Squat (Barbell)", best: best(110, 6), value: "110 kg", garmin: "Squat" },
+    { name: "Bench Press (Barbell)", best: best(82.5, 8), value: "82.5 kg", garmin: "Bench press" },
+    { name: "Sled Drag", best: best(70, 12), value: "70 kg", garmin: null },
+    { name: "Bent Over Row (Barbell)", best: best(60, 10), value: "60 kg", garmin: "Row" },
+  ],
+  own: [
+    { name: "Sled Push", value: "Total body" },
+    { name: "Landmine Press", value: "Shoulder press" },
+  ],
+  builtin: 438,
+} satisfies ExercisesData;
+
+const settings = {
+  title: "Settings",
+  under: "Hevy and Garmin are connected. The next sync is at about 18:30.",
+  connections: [
+    { name: "Hevy", connected: true },
+    { name: "Garmin", connected: true },
+  ],
+  version: "1234567, main",
+} satisfies SettingsData;
 
 export const answers: Record<string, unknown> = {
-  "/api/hevy/status": status,
-  "/api/workouts": workouts,
-  "/api/mappings": mappings,
+  "/api/phone/start": start,
+  "/api/phone/workouts": workouts,
+  "/api/phone/workout": workout,
+  "/api/phone/exercises": exercises,
+  "/api/phone/settings": settings,
 };
 
 export const screens = [
-  { name: "1-sync", tab: "Sync", shows: ["Sync status", "Garmin connected", "128"] },
-  { name: "2-workouts", tab: "Workouts", shows: ["Marked synced", "Garmin did not accept the file"] },
-  { name: "3-history", tab: "History", shows: ["Total kcal", "Full body"] },
-  { name: "4-mappings", tab: "Mappings", shows: ["438", "Sled Push", "Bench Press (Barbell)"] },
-  { name: "5-settings", tab: "Settings", shows: ["Connections", "Refresh status", "128"] },
-  { name: "6-back-from-settings", back: true, shows: [] },
+  { name: "1-start", tab: "Start", shows: ["Upper body did not reach Garmin", "Today", "82.5"] },
+  { name: "2-workouts", tab: "Workouts", shows: ["What you lifted", "On Garmin", "128"], pages: 2 },
+  { name: "3-exercises", tab: "Exercises", shows: ["Leg Press (Machine)", "no name on Garmin"] },
+  { name: "4-settings", tab: "Settings", shows: ["The next sync is at about 18:30", "Connected"] },
+  { name: "5-workout", link: "workout/example-2", shows: ["Push day", "82.5 kg", "Heaviest set"], pages: 2 },
+  { name: "6-back-from-a-workout", back: true, shows: ["The next sync is at about 18:30"] },
 ];
 
-export const failing = { name: "7-error", shows: ["HTTP 500"] };
+export const failing = { name: "7-error", shows: ["No answer from your server"] };

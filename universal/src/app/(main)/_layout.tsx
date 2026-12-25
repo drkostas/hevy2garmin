@@ -1,29 +1,37 @@
 import { Tabs } from "expo-router";
-import { type ColorValue } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { tabBarScreenOptions } from "soma-style";
+import { View } from "react-native";
+import { usePalette } from "../../look/palette";
+import { Words } from "../../look/words";
 
-/* Bottom tab bar, matching the soma design system. hevy2garmin has five
-   sections (Sync / Workouts / History / Mappings / Settings). The bar's look
-   comes from soma-style's shared tabBarScreenOptions so it stays identical to
-   soma + macro-engine; routing stays app-local. */
-type IconName = React.ComponentProps<typeof Ionicons>["name"];
-const tabIcon = (name: IconName) =>
-  function TabIcon({ color, size }: { color: ColorValue; size: number }) {
-    return <Ionicons name={name} size={size} color={color as string} />;
-  };
+/** The words of the website's menu. Routines are only there, because the app changes nothing. */
+const SCREENS = { start: "Start", workouts: "Workouts", exercises: "Exercises", settings: "Settings" };
+
+function Label({ name, focused }: { name: string; focused: boolean }) {
+  const palette = usePalette();
+  return (
+    <View style={{ alignItems: "center", paddingTop: 8 }}>
+      <View style={{ height: 3, width: 26, marginBottom: 6, backgroundColor: focused ? palette.hot : "transparent" }} />
+      <Words size={15} strong={focused} color={palette.on} maxFontSizeMultiplier={1.15} numberOfLines={1}>
+        {name}
+      </Words>
+    </View>
+  );
+}
 
 export default function MainLayout() {
+  const palette = usePalette();
   return (
-    <SafeAreaView edges={["top"]} className="flex-1 bg-base">
-      <Tabs screenOptions={tabBarScreenOptions}>
-        <Tabs.Screen name="sync" options={{ title: "Sync", tabBarIcon: tabIcon("sync-outline") }} />
-        <Tabs.Screen name="workouts" options={{ title: "Workouts", tabBarIcon: tabIcon("barbell-outline") }} />
-        <Tabs.Screen name="history" options={{ title: "History", tabBarIcon: tabIcon("time-outline") }} />
-        <Tabs.Screen name="mappings" options={{ title: "Mappings", tabBarIcon: tabIcon("git-compare-outline") }} />
-        <Tabs.Screen name="settings" options={{ title: "Settings", tabBarIcon: tabIcon("settings-outline") }} />
-      </Tabs>
-    </SafeAreaView>
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarIconStyle: { display: "none" },
+        tabBarStyle: { backgroundColor: palette.floor, borderTopColor: palette.line, borderTopWidth: 1.5, elevation: 0 },
+        sceneStyle: { backgroundColor: palette.floor },
+      }}
+    >
+      {Object.entries(SCREENS).map(([route, name]) => (
+        <Tabs.Screen key={route} name={route} options={{ title: name, tabBarLabel: ({ focused }) => <Label name={name} focused={focused} /> }} />
+      ))}
+    </Tabs>
   );
 }

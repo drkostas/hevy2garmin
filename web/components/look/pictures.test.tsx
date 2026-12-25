@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Chain, type Column } from "./pictures";
+import { Chain } from "./pictures";
+import type { Column } from "@/lib/look/drawings";
 
 const workout = (state: Column["state"]): Column => ({
   id: state,
