@@ -2,16 +2,18 @@ import { mkdirSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { SCHEMA_STATEMENTS } from "../../lib/schema";
-import { SCREENS, errorsOf, tooWide } from "../look";
+import { SCREENS, errorsOf, faintWords, tooWide } from "../look";
 import { DB_PASSWORD, DB_URL, PICTURES } from "./shared";
 
 /**
  * Every page by day and by night, on a wide screen and on a phone, with workouts that are hard to
  * draw (#921): one that failed, one on its way, one that waits, one without any weight, one with a
- * long name, one with many exercises and one whose sets nobody kept.
+ * single set, one with a long name, one with many exercises and one whose sets nobody kept. Then the
+ * two ends of a history, no workout at all and three hundred.
  *
- * A page passes when it answers, shows its title, logs no error, and nothing on it is wider than the
- * screen. How it looks is for a person, so each page is saved as a picture, and CI keeps them.
+ * A page passes when it answers, shows its title, logs no error, nothing on it is wider than the
+ * screen, and every word can be read on what is behind it. How it looks is for a person, so each page
+ * is saved as a picture, and CI keeps them.
  *
  * The page's own calls to /api are refused, so nothing here reaches Hevy, Garmin or GitHub.
  */
@@ -30,13 +32,25 @@ const WORKOUTS = [
   { id: "e2e-look-many", title: "Full body \u2014 everything", at: day(-12), exercises: Array.from({ length: 14 }, (_, i) => lift(`Exercise number ${i + 1} with a long name (Dumbbell)`, 10 + i, 20 + i * 4, 24 + i * 5)) },
   { id: "e2e-look-push", title: "Push day", at: day(-9), exercises: [lift("Bench Press (Barbell)", 40, 80, 85, 87.5), lift("Shoulder Press (Dumbbell)", 14, 22, 24), lift("Triceps Pushdown", 20, 32, 35)] },
   { id: "e2e-look-body", title: "Bars and planks", at: day(-7), exercises: [{ title: "Pull Up", sets: [{ type: "normal", reps: 11 }, { type: "normal", reps: 8 }] }, { title: "Plank", sets: [{ type: "normal", duration_seconds: 75 }] }, { title: "Rowing", sets: [{ type: "normal", distance_meters: 2000, duration_seconds: 510 }] }] },
+  { id: "e2e-look-one", title: "One set", at: day(-6), exercises: [{ title: "Deadlift (Barbell)", sets: [{ type: "normal", weight_kg: 140, reps: 5 }] }] },
   { id: "e2e-look-long", title: LONG, at: day(-5), exercises: [lift("Deadlift (Barbell)", 60, 120, 140, 150)] },
   { id: "e2e-look-failed", title: "Leg day", at: day(-3), exercises: [lift("Squat (Barbell)", 50, 100, 110), lift("Leg Press", 80, 160, 180)] },
   { id: "e2e-look-moving", title: "Pull day", at: day(-1), exercises: [lift("Barbell Row", 40, 60, 70), lift("Biceps Curl", 8, 14, 16)] },
   { id: "e2e-look-waits", title: "Evening run and core", at: day(0, 1), exercises: [{ title: "Running", sets: [{ type: "normal", distance_meters: 5200, duration_seconds: 1710 }] }] },
 ];
 const ROUTINES = ["Push", "Pull", "Legs", LONG, "Core"].map((title, i) => ({ id: `e2e-look-r${i}`, title }));
-const IDS = WORKOUTS.map((w) => w.id);
+/** Three hundred workouts in a little more than a year. The weights grow slowly and are never real ones. */
+const MANY = Array.from({ length: 300 }, (_, i) => {
+  const names = ["Push day", "Pull day", "Leg day"];
+  const kg = Math.round((40 + (i % 3) * 25 + i * 0.12 + ((i * 7) % 11)) * 2) / 2;
+  return {
+    hevy_id: `e2e-look-h${String(i + 1).padStart(3, "0")}`,
+    title: names[i % 3],
+    at: day(-Math.round((299 - i) * 1.35) - 1),
+    exercises: ["Bench Press (Barbell)", "Barbell Row", "Squat (Barbell)"].slice(0, 1 + (i % 3)).map((title, k) => lift(title, kg / 2, kg + k * 5, kg + k * 5 + 2.5)),
+  };
+});
+const IDS = [...WORKOUTS.map((w) => w.id), ...MANY.map((w) => w.hevy_id)];
 const ROUTINE_IDS = ROUTINES.map((r) => r.id);
 
 const PAGES: Array<{ name: string; path: string; phoneOnly?: boolean; act?: (page: Page) => Promise<void> }> = [
@@ -46,6 +60,7 @@ const PAGES: Array<{ name: string; path: string; phoneOnly?: boolean; act?: (pag
   { name: "workouts", path: "/workouts" },
   { name: "workout", path: "/workouts/e2e-look-push" },
   { name: "workout-without-weights", path: "/workouts/e2e-look-body" },
+  { name: "workout-one-set", path: "/workouts/e2e-look-one" },
   { name: "workout-many", path: "/workouts/e2e-look-many" },
   { name: "workout-long-name", path: "/workouts/e2e-look-long" },
   { name: "workout-without-sets", path: "/workouts/e2e-look-plain" },
@@ -56,6 +71,7 @@ const PAGES: Array<{ name: string; path: string; phoneOnly?: boolean; act?: (pag
   { name: "routine-open", path: "/routines", act: (page) => openBox(page, "Change Push", "Push") },
   { name: "exercises", path: "/mappings" },
   { name: "settings", path: "/settings" },
+  { name: "settings-unfolded", path: "/settings", act: (page) => unfold(page) },
   { name: "connect", path: "/setup" },
 ];
 
@@ -86,6 +102,13 @@ async function openBox(page: Page, button: string, dialog: string): Promise<void
     getComputedStyle(box).backgroundColor,
   ]);
   expect(contrast(colour, ground), `${colour} on ${ground}`).toBeGreaterThan(3);
+}
+
+/** Opens every folded section of a page. */
+async function unfold(page: Page): Promise<void> {
+  const folded = page.locator("details:not([open]) > summary");
+  expect(await folded.count()).toBeGreaterThan(0);
+  while (await folded.count()) await folded.first().click();
 }
 
 let sql: ReturnType<typeof postgres>;
@@ -161,6 +184,7 @@ for (const { size, width, height } of SCREENS) {
       await page.goto("/login");
       await expect(page.locator("h1").first()).toBeVisible();
       expect.soft(await tooWide(page), "login").toEqual([]);
+      expect.soft(await faintWords(page), "every word of login can be read").toEqual([]);
       await save("login");
       const res = await page.request.post("/api/login", { data: { password: DB_PASSWORD } });
       expect(res.status(), "sign in").toBe(200);
@@ -173,10 +197,44 @@ for (const { size, width, height } of SCREENS) {
           await expect.soft(page.locator("h1").first(), `${p.name} has a title`).toBeVisible();
           if (p.act) await p.act(page);
           expect.soft(await tooWide(page), `${p.name} fits`).toEqual([]);
-          await save(p.name, !p.act);
+          expect.soft(await faintWords(page), `every word of ${p.name} can be read`).toEqual([]);
+          await save(p.name, !(await page.locator("dialog[open]").count()));
         });
       }
       expect.soft(errors, "errors on the pages").toEqual([]);
     });
   }
+}
+
+// These two stand last, because they take the workouts of the tests above away.
+for (const { name, count } of [{ name: "no workout", count: 0 }, { name: "three hundred workouts", count: MANY.length }]) {
+  test(`the start page and the list with ${name}`, async ({ page }) => {
+    await clean();
+    if (count) {
+      await sql`INSERT INTO hevy_workouts (hevy_id, title, start_time, exercises)
+        SELECT w->>'hevy_id', w->>'title', (w->>'at')::timestamptz, w->'exercises' FROM jsonb_array_elements(${JSON.stringify(MANY)}::text::jsonb) w`;
+      await sql`INSERT INTO synced_workouts (hevy_id, garmin_activity_id, title, synced_at, calories, avg_hr, status)
+        SELECT w->>'hevy_id', '18000000042', w->>'title', (w->>'at')::timestamptz, 380, 115, 'success' FROM jsonb_array_elements(${JSON.stringify(MANY)}::text::jsonb) w`;
+    }
+    const errors = errorsOf(page);
+    await page.route("**/api/**", (route) => route.abort());
+    expect((await page.request.post("/api/login", { data: { password: DB_PASSWORD } })).status(), "sign in").toBe(200);
+    for (const { size, width, height } of SCREENS) {
+      await page.setViewportSize({ width, height });
+      for (const light of ["day", "night"] as const) {
+        await page.emulateMedia({ colorScheme: light === "day" ? "light" : "dark", reducedMotion: "reduce" });
+        for (const [title, path] of [["start", "/dashboard"], ["workouts", "/workouts"], ["routines", "/routines"]]) {
+          const shot = `${title}-with-${count || "no"}-workouts-${size}-${light}`;
+          await test.step(shot, async () => {
+            expect.soft((await page.goto(path))?.status(), `${shot} status`).toBe(200);
+            await expect.soft(page.locator("h1").first(), `${shot} has a title`).toBeVisible();
+            expect.soft(await tooWide(page), `${shot} fits`).toEqual([]);
+            expect.soft(await faintWords(page), `every word of ${shot} can be read`).toEqual([]);
+            await page.screenshot({ path: `${PICTURES}/${shot}.png`, fullPage: true });
+          });
+        }
+      }
+    }
+    expect.soft(errors, "errors on the pages").toEqual([]);
+  });
 }

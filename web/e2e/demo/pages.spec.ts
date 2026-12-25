@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { SCREENS, errorsOf, tooWide } from "../look";
+import { SCREENS, errorsOf, faintWords, tooWide } from "../look";
 
 /**
  * Every page of the public demo, as a visitor sees it, by day and by night on both screens.
@@ -28,6 +28,7 @@ for (const { size, width, height } of SCREENS) {
       const look = async (name: string) => {
         await expect.soft(page.locator("h1").first(), `${name} has a title`).toBeVisible();
         expect.soft(await tooWide(page), `${name} fits`).toEqual([]);
+        expect.soft(await faintWords(page), `every word of ${name} can be read`).toEqual([]);
         await page.screenshot({ path: `test-results/demo/pictures/${name}-${size}-${light}.png` });
       };
       for (const { name, path } of PAGES) {
