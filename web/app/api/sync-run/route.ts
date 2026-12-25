@@ -17,7 +17,7 @@ export const runtime = "nodejs";
  * what the dashboard's own buttons use. Those drive `/api/sync-one` once per
  * workout, so nothing was ever recorded and the panel said "No sync runs
  * recorded yet" while workouts were plainly syncing. A user read that as proof
- * his setup was broken (#565, then #611).
+ * the setup was broken (#565, then #611).
  *
  * Why a separate endpoint rather than recording inside `/api/sync-one`: the
  * loop walks the backlog one workout at a time, so a row per workout would fill
