@@ -34,6 +34,7 @@ describe.skipIf(!url)("the planner reads hevy_workouts", () => {
 
     const log = await recentWorkouts(sql, now);
     expect(log.map((w) => w.start_time)).toEqual(["2026-03-10T18:00:00.000Z", "2026-03-18T18:00:00.000Z"]);
+    expect((await recentWorkouts(sql, now, "2025-02-01T00:00:00Z")).map((w) => w.start_time.slice(0, 10))).toEqual(["2025-01-10", "2026-03-10", "2026-03-18"]); // an old plan reads from before it was made
     expect(log[0]!.end_time).toBe("2026-03-10T18:45:00.000Z");
     expect(log[0]!.exercises[0]!.title).toBe("Bench Press (Barbell)");
     expect(log[0]!.exercises[0]!.sets).toMatchObject([{ type: "warmup", weight_kg: 20, reps: 10 }, { type: "normal", weight_kg: 50, reps: 8 }, { type: "normal", weight_kg: null, reps: 7 }]);

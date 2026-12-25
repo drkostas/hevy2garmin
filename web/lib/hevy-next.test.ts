@@ -31,6 +31,14 @@ it("says what the short day leaves out, and names the routine after its kind and
   expect([title, notes]).toEqual(["Legs 30 min", "Invented, about 44 minutes. Left out for the time: Leg Curl. This routine changes after you do it."]);
 });
 
+it("says in a lighter week to stop early, and says nothing of it when the user trains as usual", () => {
+  const week = { from: "2026-03-01T18:00:00.000Z", last: "2026-03-07T18:00:00.000Z", until: "2026-03-08T06:00:00.000Z", skipped: false };
+  const write = (skipped: boolean) => toHevy("Legs 45 min", { ...day(lift({ reps: [8, 8], change: "same" })), lighter: { ...week, skipped } }, ids).routine;
+  expect(write(false).notes).toBe("Invented, about 44 minutes. Lighter week, with fewer sets and the same weights. This routine changes after you do it.");
+  expect(write(false).exercises[0]).toMatchObject({ notes: "Lighter week. Stop at 8, also when you can do more.", sets: [{}, { rep_range: { start: 8, end: 8 } }, {}] });
+  expect([write(true).notes, write(true).exercises[0]!.notes]).toEqual(["Invented, about 44 minutes. This routine changes after you do it.", null]);
+});
+
 it("never writes the same thing twice", async () => {
   const c = client(), first = await sendSlot(c, {}, body, save);
   expect(first).toMatchObject({ id: "r1" });

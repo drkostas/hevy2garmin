@@ -1,5 +1,6 @@
 import { after, connection } from "next/server";
 import { IntentLink } from "@/components/intent-link";
+import { PlanLighter } from "@/components/plan-lighter";
 import { PlanReplace } from "@/components/plan-replace";
 import { PlanRestore } from "@/components/plan-restore";
 import { getDb } from "@/lib/db";
@@ -32,7 +33,7 @@ function LiftCard({ lift, workout, day }: { lift: Lift; workout: number; day: (d
           {lift.change && <div className={`text-xs ${lift.change === "up" ? "text-teal" : "text-text-muted"}`}>{lift.change === "up" ? "▲ " : ""}{CHANGE[lift.change]}</div>}
         </div>
       </div>
-      <p className="mt-1 text-sm text-text-secondary">{lift.sets} sets of {lift.reps[0]} to {lift.reps[1]}, rest {lift.rest} s</p>
+      <p className="mt-1 text-sm text-text-secondary">{lift.sets} {lift.sets === 1 ? "set" : "sets"} of {lift.reps[0]}{lift.reps[1] > lift.reps[0] && ` to ${lift.reps[1]}`}, rest {lift.rest} s</p>
       {lift.until && <p className="mt-1 text-sm text-teal">{lift.until} or more in each set, then more weight</p>}
       {lift.warmupSets.length > 0 && <p className="mt-1 text-sm text-text-muted">Warm-up {sets(lift.warmupSets)}</p>}
       {lift.last && <p className="mt-1 text-sm text-text-muted">{day(lift.last.date)} you did {sets(lift.last.sets)}</p>}
@@ -80,6 +81,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       {view.hevy && view.hevy.ready.length > 0 && <p className="mb-4 text-sm text-text-secondary">Pick one in Hevy and start: {view.hevy.ready.map((t, i) => <span key={t}>{i > 0 && ", "}<strong className="whitespace-nowrap text-text">{t}</strong></span>)}.</p>}
       {view.hevy?.failed && <Notice>Hevy did not take the newest weights yet. The page tries again by itself.</Notice>}
       {view.hevy && view.hevy.gone.length > 0 && <Notice>You deleted {view.hevy.gone.join(", ")} in Hevy, so that stays deleted. <PlanRestore /></Notice>}
+
+      {today.lighter && (
+        <div className="mb-4 rounded-lg border border-teal/40 bg-teal/10 p-4 text-sm text-text-secondary">
+          <p className="font-semibold text-text">{today.lighter.skipped ? "You train as usual this week" : `Lighter week until ${date.format(new Date(today.lighter.last))}`}</p>
+          <p className="mt-1">You trained five weeks without a break.{today.lighter.skipped ? " " : " Your weights stay the same, with about half of the sets. Stop at the number shown, also when you can do more. "}<PlanLighter from={today.lighter.from} take={today.lighter.skipped} /></p>
+        </div>
+      )}
 
       <nav aria-label="Minutes" className="mb-4 flex flex-wrap gap-2">
         {LENGTHS.map((m) => <IntentLink key={m} href={href(asked, m === USUAL ? undefined : m)} className={chip(view.minutes === m)}>{m} min</IntentLink>)}

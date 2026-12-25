@@ -53,14 +53,15 @@ export function slotsOf(plan: Plan, p: { next: number; last: (string | null)[] }
 
 /** The workout in Hevy's shape. Throws when Hevy's id of an exercise is not known, because a routine with a missing exercise looks complete. */
 export function toHevy(title: string, day: Today, ids: ReadonlyMap<string, string>) {
+  const easy = !!day.lighter && !day.lighter.skipped;
   return {
     routine: {
       title, folder_id: null,
-      notes: `${day.name}, about ${day.minutes} minutes.${day.leftOut.length ? ` Left out for the time: ${day.leftOut.join(", ")}.` : ""} This routine changes after you do it.`,
+      notes: `${day.name}, about ${day.minutes} minutes.${day.leftOut.length ? ` Left out for the time: ${day.leftOut.join(", ")}.` : ""}${easy ? " Lighter week, with fewer sets and the same weights." : ""} This routine changes after you do it.`,
       exercises: day.lifts.map((l) => {
         const id = ids.get(l.title);
         if (!id) throw new Error(`Hevy has no exercise ${l.title}.`);
-        const note = l.kg === undefined ? "Choose a weight for these repetitions." : l.next ? `Take the next weight above ${l.kg} kg.` : l.change === "up" ? "More weight than last time." : l.until ? `Do ${l.until} or more in each set, then the weight goes up.` : null;
+        const note = l.kg === undefined ? "Choose a weight for these repetitions." : easy ? `Lighter week. Stop at ${l.reps[0]}, also when you can do more.` : l.next ? `Take the next weight above ${l.kg} kg.` : l.change === "up" ? "More weight than last time." : l.until ? `Do ${l.until} or more in each set, then the weight goes up.` : null;
         return {
           exercise_template_id: id, superset_id: null, rest_seconds: l.rest, notes: note,
           sets: [

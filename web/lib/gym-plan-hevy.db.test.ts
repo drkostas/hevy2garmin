@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import postgres from "postgres";
 import { HevyClient, HevyHttpError } from "hevy2garmin";
-import { loadPlan, pushNext, restoreNext } from "./gym-plan";
+import { loadPlan, pushNext, restoreNext, saveLighter } from "./gym-plan";
 import type { Sql } from "./pending-store";
 import { SCHEMA_STATEMENTS } from "./schema";
 import { keepWorkouts } from "./workout-sets";
@@ -78,6 +78,20 @@ describe.skipIf(!url)("the routines in Hevy", () => {
     expect((await loadPlan())!.hevy!.gone).toEqual(["Upper 60 min"]);
     await restoreNext();
     expect([inHevy.size, (await loadPlan())!.hevy!.gone]).toEqual([6, []]);
+  });
+
+  it("gives a lighter week after five weeks without a break, and the user can train as usual", async () => {
+    await put("gym_plan", { ...plan, made: daysAgo(3), rules: { pace: { fixedMinutes: 8 } } });
+    const weeks = Array.from({ length: 19 }, (_, i) => did(`w${i}`, daysAgo(37 - 2 * i), "Bench Press (Barbell)")); // the last one was yesterday
+    await keepWorkouts(db as unknown as Sql, weeks);
+    await pushNext();
+    const { lighter, lifts } = (await loadPlan())!.today;
+    expect([lighter?.skipped, lifts[0]!.sets, [...inHevy.values()].every((r) => r.notes.includes("Lighter week"))]).toEqual([false, 2, true]);
+    expect(await saveLighter(daysAgo(200), false)).toBe(false);
+    expect(await saveLighter(lighter!.from, false)).toBe(true);
+    expect([(await loadPlan())!.today.lighter?.skipped, (await loadPlan())!.today.lifts[0]!.sets, [...inHevy.values()].some((r) => r.notes.includes("Lighter week"))]).toEqual([true, 4, false]); // a day with time left gets a fourth set
+    expect(await saveLighter(lighter!.from, true)).toBe(true);
+    expect((await loadPlan())!.today.lifts[0]!.sets).toBe(2);
   });
 
   it("goes on where it stopped after Hevy failed in the middle, without a second routine", async () => {

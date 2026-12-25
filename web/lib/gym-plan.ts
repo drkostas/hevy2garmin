@@ -6,7 +6,7 @@
  * app_cache: `gym_plan` holds the plan, `gym_hevy` the routines in Hevy and `hevy_exercises` Hevy's ids of the exercises.
  */
 import { HevyAuthError, HevyClient } from "hevy2garmin";
-import { progress, replaceLift, replacements, swapReasons, today, type HevyWorkout, type Lift, type SwapReason, type Today } from "hevy2garmin/planner";
+import { progress, replaceLift, replacements, swapReasons, takeLighter, today, type HevyWorkout, type Lift, type SwapReason, type Today } from "hevy2garmin/planner";
 import { getDb } from "./db";
 import { sendSlot, slotsOf, toHevy, USUAL, type NextState, type Plan, type SlotState } from "./hevy-next";
 import { resolveHevyKey } from "./hevy-sync";
@@ -32,11 +32,15 @@ const write = (sql: Sql, key: string, value: unknown) => sql`
   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
 `;
 
-/** The recent workouts that Hevy still has, the oldest first. */
-export async function recentWorkouts(sql: Sql, now = new Date()): Promise<HevyWorkout[]> {
+/**
+ * The recent workouts that Hevy still has, the oldest first. `made` is when the plan was made. Everything from some
+ * weeks before it is read, because the lighter weeks are counted from there and may not move when old days drop out.
+ */
+export async function recentWorkouts(sql: Sql, now = new Date(), made = now.toISOString()): Promise<HevyWorkout[]> {
+  const since = new Date(Math.min(now.getTime(), Date.parse(made)) - KEEP_DAYS * DAY).toISOString();
   const rows = await sql`
     SELECT start_time, end_time, exercises FROM hevy_workouts
-    WHERE start_time >= ${new Date(now.getTime() - KEEP_DAYS * DAY).toISOString()}::timestamptz AND end_time IS NOT NULL AND deleted_in_hevy_at IS NULL
+    WHERE start_time >= ${since}::timestamptz AND end_time IS NOT NULL AND deleted_in_hevy_at IS NULL
     ORDER BY start_time`;
   return rows.map((r) => ({ ...r, start_time: new Date(r.start_time).toISOString(), end_time: new Date(r.end_time).toISOString() }));
 }
@@ -52,8 +56,8 @@ export type Problem = "refused" | "silent" | "reading" | "off";
 export const problemOf = (err: unknown): "refused" | "silent" => (err instanceof HevyAuthError ? "refused" : "silent");
 let failed: { at: number; problem: Problem } | null = null;
 
-async function loadLog(sql: Sql): Promise<{ log: HevyWorkout[]; at: string | null; problem: Problem | null }> {
-  const kept = async (problem: Problem | null) => ({ log: await recentWorkouts(sql), at: (await loadSetsState(sql)).readAt?.toISOString() ?? null, problem });
+async function loadLog(sql: Sql, plan: Plan): Promise<{ log: HevyWorkout[]; at: string | null; problem: Problem | null }> {
+  const kept = async (problem: Problem | null) => ({ log: await recentWorkouts(sql, undefined, plan.made), at: (await loadSetsState(sql)).readAt?.toISOString() ?? null, problem });
   const { enabled, readAt } = await loadSetsState(sql);
   if (!enabled) return kept("off");
   if (readAt && Date.now() - readAt.getTime() < FRESH_MS) return kept(null);
@@ -87,7 +91,7 @@ function hevyOf(state: NextState | null, titles: string[]): PlanView["hevy"] {
 export async function loadPlan(options: { minutes?: number; workout?: number } = {}): Promise<PlanView | null> {
   const sql = getDb(), [routine, state] = await Promise.all([read<Plan>(sql, "gym_plan"), read<NextState>(sql, "gym_hevy")]);
   if (!routine) return null;
-  const { log, at, problem } = await loadLog(sql), p = progress(routine, log), minutes = options.minutes ?? USUAL;
+  const { log, at, problem } = await loadLog(sql, routine), p = progress(routine, log), minutes = options.minutes ?? USUAL;
   const workout = options.workout !== undefined && routine.workouts[options.workout] ? options.workout : p.next;
   return {
     today: today(routine, log, { now: new Date().toISOString(), minutes, workout }), next: p.next, minutes, row: routine.workouts.map((w, i) => ({ name: w.name, last: p.last[i] ?? null })), logAt: at, problem,
@@ -122,7 +126,7 @@ export const pushNext = (): Promise<boolean> => inTurn(async () => {
   try {
     const [routine, key] = await Promise.all([read<Plan>(sql, "gym_plan"), resolveHevyKey()]);
     if (!routine || !key) return false;
-    const { log, problem } = await loadLog(sql);
+    const { log, problem } = await loadLog(sql, routine);
     if (problem) return false; // an old log can name a workout that is already done
     const now = new Date().toISOString(), client = hevy(key);
     const days = slotsOf(routine, progress(routine, log)).map((s) => ({ ...s, day: today(routine, log, { now, minutes: s.minutes, workout: s.workout }) }));
@@ -156,7 +160,16 @@ export const isReason = (x: unknown): x is SwapReason => typeof x === "string" &
 export async function planReplacements(workout: number, from: string): Promise<Lift[]> {
   const sql = getDb(), routine = await read<Plan>(sql, "gym_plan");
   if (!routine?.workouts[workout]) return [];
-  return replacements(routine, (await loadLog(sql)).log, workout, from);
+  return replacements(routine, (await loadLog(sql, routine)).log, workout, from);
+}
+
+/** Takes the lighter week that began at `from`, or trains as usual in it. Gives false when that week is not the present one. */
+export async function saveLighter(from: string, take: boolean): Promise<boolean> {
+  const sql = getDb(), routine = await read<Plan>(sql, "gym_plan");
+  if (!routine || today(routine, (await loadLog(sql, routine)).log, { now: new Date().toISOString() }).lighter?.from !== from) return false;
+  await write(sql, "gym_plan", takeLighter(routine, from, take));
+  await pushNext();
+  return true;
 }
 
 /** Saves a replacement. The new exercise has to be one that the planner offers, so a request cannot put anything else into the plan. */
