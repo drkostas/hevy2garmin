@@ -265,7 +265,7 @@ export function Way({ names }: { names: number }) {
     { title: "You finish a workout in Hevy", text: "Every set becomes a mountain, and more weight makes it higher." },
     { title: "hevy2garmin fetches it", text: "It does that on its schedule, or when you press Sync now." },
     { title: "The exercises get Garmin's names", text: `It knows ${names} names from Hevy.` },
-    { title: "Heart rate and calories come in", text: "They come from your watch. Without a heart rate it counts with 90 beats a minute." },
+    { title: "Heart rate and calories come in", text: "Your watch has the heart rate, and hevy2garmin counts the calories from it. Without one it takes 90 beats a minute." },
     { title: "hevy2garmin puts it on Garmin", text: "There the workout gets its snow." },
   ];
   return (
