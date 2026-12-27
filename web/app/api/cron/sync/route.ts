@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { syncOneWorkout, type SyncOneResult } from "@/lib/sync-one";
 import { repeatsEarlierRun } from "@/lib/sync-progress";
 import { postgresSyncStore } from "@/lib/sync-store";
 import { recordSyncRun } from "hevy2garmin";
 import { getDb } from "@/lib/db";
+import { pushAfterWorkout } from "@/lib/gym-plan";
 import { demoMode } from "@/lib/demo";
 import { acquireSyncLock } from "hevy2garmin";
 import { postgresLockBackend } from "@/lib/sync-lock-store";
@@ -38,6 +39,8 @@ export async function GET(request: Request) {
   if (demoMode()) {
     return NextResponse.json({ ok: true, mode: "demo", reason: "sync is disabled in demo mode" });
   }
+
+  after(pushAfterWorkout); // the routines of the gym plan, in whichever way the sync below runs
 
   // Deployed path: hand off to the Action so the long browser-auth sync runs off
   // the request.

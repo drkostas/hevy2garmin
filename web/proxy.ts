@@ -210,6 +210,23 @@ function demoPublicResponse(pathname: string, method: string): NextResponse {
   return res;
 }
 
+/* Sign-in by a reverse proxy, for a private self-hosted copy. The reverse proxy knows who opens the page
+   and writes the name into a header (Tailscale Serve writes Tailscale-User-Login), so there is no password.
+   Both variables are needed, and then only that one user gets in. Only set them when the server listens on
+   the loopback and the reverse proxy removes this header from what a visitor sends, because anyone who
+   reaches the server directly could write the header. The proxy adds the header to every request of the
+   browser, unlike the session cookie, so a write that another site starts is refused here. */
+function proxySignIn(): { header: string; user: string } | null {
+  const header = process.env.H2G_PROXY_USER_HEADER?.trim(), user = process.env.H2G_PROXY_USER?.trim();
+  if (!header && !user) return null;
+  return { header: header ?? "", user: user ?? "" }; // one without the other lets nobody in
+}
+function proxyAdmits(req: NextRequest, { header, user }: { header: string; user: string }): boolean {
+  if (!header || !user || req.headers.get(header) !== user) return false;
+  const from = req.headers.get("sec-fetch-site");
+  return !MUTATING.has(req.method.toUpperCase()) || from === null || from === "same-origin";
+}
+
 /** With H2G_DIRECT_GARMIN_LOGIN on, a page's scripts may connect only to this server
     (fetch, XHR, beacons, WebSockets) and its forms may post only to it. A link or another
     navigation is not covered. The server-side half is lib/worker-block.ts. */
@@ -237,6 +254,11 @@ async function gate(req: NextRequest): Promise<NextResponse> {
     !DEMO_ALLOWED.some((p) => pathname === p || pathname.startsWith(`${p}/`))
   ) {
     return demoRefusal();
+  }
+  const signIn = proxySignIn();
+  if (signIn) {
+    if (pathname === "/api/version" || proxyAdmits(req, signIn)) return NextResponse.next();
+    return new NextResponse("Unauthorized", { status: 401 });
   }
   if (!authEnabled()) {
     if (!productionRuntime()) return NextResponse.next();

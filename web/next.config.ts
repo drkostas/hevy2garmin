@@ -28,6 +28,9 @@ const nextConfig: NextConfig = {
   // middleware bundle (pulls in Node-only `__dirname` → MIDDLEWARE_INVOCATION_FAILED),
   // so only enable it off-Vercel; Vercel uses its own optimized output.
   output: process.env.VERCEL ? undefined : "standalone",
+  // The solver of the gym planner reads its .wasm file from its own folder, so it is not bundled and the file goes along.
+  serverExternalPackages: ["highs"],
+  outputFileTracingIncludes: { "/api/plan/draft": ["./node_modules/highs/build/highs.wasm"] },
   // Don't auto-generate AGENTS.md / CLAUDE.md on build (those are local-only).
   agentRules: false,
   // Parity with the Python dashboard's GET /sync → dashboard (#461).

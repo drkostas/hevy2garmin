@@ -58,6 +58,25 @@ light or dark like your device.
 These are from the [live demo](https://hevy2garmin-demo.gkos.dev), so they show the
 current dashboard with sample data.
 
+## Plan your gym workouts
+
+The page **Plan** makes two to six workouts from five questions. You say how often you train, how long, what
+you want to train more, which exercises you do not want, and the smallest weight steps in your gym. You do the
+workouts one after the other, without fixed days, so a week with fewer is no problem.
+
+- **Weights.** They come from the last sets that you logged in Hevy.
+- **Time.** Each workout says how many minutes it takes with the warm-up and the rests. A shorter and a longer
+  version are one press away.
+- **Other sports.** Heavy leg work waits a day after a run or another sport for the legs, which is read from
+  your Garmin account.
+- **Rest.** After five weeks of training comes a lighter week.
+
+When you switch it on, the workouts stand in Hevy as routines, one for each kind of workout in three lengths.
+They get new weights after you train, when the [Hevy webhook](#syncing-on-a-hevy-webhook) or a scheduled sync
+calls your hevy2garmin, or when you open the page. A server that runs all the time can also look every few
+minutes, for example with `H2G_PLAN_EVERY_MINUTES=15`. Your own routines and your logged workouts are never
+changed.
+
 ## On your phone
 
 Your hevy2garmin can stand on the home screen of your phone. It opens like an app there, without the bars

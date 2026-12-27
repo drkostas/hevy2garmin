@@ -299,3 +299,34 @@ describe("proxy: DEMO_MODE makes an unconfigured deploy browsable (#634)", () =>
     expect(new URL(res.headers.get("location") as string).pathname).toBe("/login");
   });
 });
+
+describe("proxy: a reverse proxy signs the user in", () => {
+  const who = { "x-user": "ann@example.org" };
+  beforeEach(() => { process.env.H2G_PROXY_USER_HEADER = "X-User"; process.env.H2G_PROXY_USER = "ann@example.org"; });
+  afterEach(() => { delete process.env.H2G_PROXY_USER_HEADER; delete process.env.H2G_PROXY_USER; });
+
+  it("lets the named user open pages and change things", async () => {
+    expect(passedThrough(await proxy(req("/plan", who)))).toBe(true);
+    expect(passedThrough(await proxy(req("/api/plan/replace", { ...who, "sec-fetch-site": "same-origin" }, "POST")))).toBe(true);
+  });
+
+  it("refuses no name, another name, and a part of the name", async () => {
+    for (const h of [{}, { "x-user": "bob@example.org" }, { "x-user": "ann@example.or" }, { "x-user": "" }] as Record<string, string>[])
+      for (const path of ["/plan", "/setup", "/login", "/api/settings", "/api/cron/sync"]) expect((await proxy(req(path, h))).status).toBe(401);
+  });
+
+  it("refuses a change that another site starts in the same browser", async () => {
+    for (const from of ["cross-site", "same-site", "none"]) expect((await proxy(req("/api/plan/replace", { ...who, "sec-fetch-site": from }, "POST"))).status).toBe(401);
+  });
+
+  it("lets nobody in when only one of the two variables is set", async () => {
+    delete process.env.H2G_PROXY_USER;
+    expect((await proxy(req("/plan", { "x-user": "" }))).status).toBe(401);
+    process.env.H2G_PROXY_USER = "ann@example.org"; delete process.env.H2G_PROXY_USER_HEADER;
+    expect((await proxy(req("/plan", who))).status).toBe(401);
+  });
+
+  it("still answers the version, which a health check reads", async () => {
+    expect(passedThrough(await proxy(req("/api/version")))).toBe(true);
+  });
+});

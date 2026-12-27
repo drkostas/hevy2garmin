@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { acquireSyncLock } from "hevy2garmin";
 import { syncOneWorkout } from "@/lib/sync-one";
 import { getDb } from "@/lib/db";
+import { pushAfterWorkout } from "@/lib/gym-plan";
 import { bearerMatches } from "@/lib/bearer";
 import { getGithubPat, getGithubRepo, triggerViaActions } from "@/lib/github";
 import { postgresLockBackend } from "@/lib/sync-lock-store";
@@ -66,6 +67,8 @@ export async function POST(request: Request) {
   if (!bearerMatches(request.headers.get("authorization"), secret)) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
+
+  after(pushAfterWorkout); // the routines of the gym plan, in whichever way the sync below runs
 
   // Settings row first, GITHUB_PAT fallback (#458). The DB handle may be unavailable here; env still works.
   let sqlForPat: ReturnType<typeof getDb> | null = null;
