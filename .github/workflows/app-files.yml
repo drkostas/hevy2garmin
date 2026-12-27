@@ -26,7 +26,7 @@ defaults:
 env:
   # Android only installs an update that has the same key, so a file with another one must never go out.
   # apksigner prints this number for every file, and people can compare it (INSTALL.md).
-  KEY: ""
+  KEY: fecec8d60dc902aa7cd999406368b185ab73175b97223da8109f40d123d1349f
 
 jobs:
   android:
@@ -51,15 +51,16 @@ jobs:
         working-directory: universal/android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --console=plain -q
       - name: Sign it with the key of this app
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         env:
+          # The password of the key store, a dot, and the key store in base64.
           SIGNING: ${{ secrets.ANDROID_SIGNING }}
         run: |
           apk=android/app/build/outputs/apk/release/app-release.apk
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           umask 077
-          jq -r .keystore <<< "$SIGNING" | base64 -d > "$RUNNER_TEMP/key.p12"
-          PASS=$(jq -r .password <<< "$SIGNING") "$tools/apksigner" sign --ks "$RUNNER_TEMP/key.p12" --ks-pass env:PASS "$apk"
+          base64 -d <<< "${SIGNING#*.}" > "$RUNNER_TEMP/key.p12"
+          PASS="${SIGNING%%.*}" "$tools/apksigner" sign --ks "$RUNNER_TEMP/key.p12" --ks-pass env:PASS "$apk"
           rm "$RUNNER_TEMP/key.p12"
           "$tools/apksigner" verify --print-certs "$apk" | tee certs.txt
           grep -q "SHA-256 digest: $KEY\$" certs.txt
