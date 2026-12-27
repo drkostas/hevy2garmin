@@ -148,12 +148,15 @@ export const answers: Record<string, unknown> = {
 };
 
 export const screens = [
-  { name: "1-start", tab: "Start", shows: ["Upper body did not reach Garmin", "Today", "82.5"] },
+  { name: "1-start", tab: "Start", shows: ["Upper body did not reach Garmin", "Today", "82.5"], pages: 4 },
   { name: "2-workouts", tab: "Workouts", shows: ["What you lifted", "On Garmin", "128"], pages: 2 },
   { name: "3-exercises", tab: "Exercises", shows: ["Leg Press (Machine)", "no name on Garmin"] },
   { name: "4-settings", tab: "Settings", shows: ["The next sync is at about 18:30", "Connected"] },
   { name: "5-workout", link: "workout/example-2", shows: ["Push day", "82.5 kg", "Heaviest set"], pages: 2 },
   { name: "6-back-from-a-workout", back: true, shows: ["The next sync is at about 18:30"] },
 ];
+
+/** One round of the moving picture takes 18 seconds. In the pictures above it stands still. */
+export const films = [{ name: "8-the-way-to-garmin", tab: "Start", shows: ["Upper body did not reach Garmin"], swipes: 1, seconds: 22 }];
 
 export const failing = { name: "7-error", shows: ["No answer from your server"] };
