@@ -51,7 +51,7 @@ export function NavBar({ authEnabled = false, tryPage = false }: { authEnabled?:
         hevy2garmin
       </IntentLink>
 
-      <nav aria-label="Pages" className="flex items-center gap-7 max-md:hidden">
+      <nav aria-label="Pages" className={`flex items-center whitespace-nowrap max-md:hidden ${tryPage ? "gap-3 lg:gap-7" : "gap-7"}`}>
         {pages.map((page) => (
           <IntentLink
             key={page.href}
