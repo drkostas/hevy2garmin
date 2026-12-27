@@ -1,5 +1,5 @@
 /** Workouts as the columns of a picture, with their words. */
-import type { Column } from "@/components/look/pictures";
+import type { Column } from "./drawings";
 import { setsOf, totalsOf, type DrawnWorkout, type PlannedWorkout } from "../drawn-workouts";
 import type { WeightUnit } from "../weight-units";
 import { bestText, dayText, liftedText, nameOf, plannedDay, shortName, STATE_WORD } from "./words";

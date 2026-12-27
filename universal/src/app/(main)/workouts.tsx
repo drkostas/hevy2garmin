@@ -1,99 +1,37 @@
-import { RefreshControl, ScrollView, View } from "react-native";
-import { Text, Card, Badge, type BadgeTone } from "soma-style";
-import { useWorkouts, usePullRefresh, type WorkoutItem } from "../../lib/api";
-import { ServerError } from "../../components/server-error";
-import { workoutBadge } from "../../lib/workout-text";
+import { useRouter, type Href } from "expo-router";
+import { View } from "react-native";
+import { useScreen, type WorkoutsData } from "../../lib/api";
+import { TowerDays, Towers } from "../../look/pictures";
+import { EDGE, Facts, OldAnswer, Part, Row, Scene, Waiting } from "../../look/scene";
 
-function fmtWhen(value: string | null): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-/** A workout on its way is teal, a finished one has the badge of its status. */
-function statusBadge(w: WorkoutItem): { label: string; tone: BadgeTone } {
-  return w.kind === "pending" ? { label: w.status, tone: "teal" } : workoutBadge(w.status);
-}
-
-/** Synced + in-flight workouts, from /api/workouts. Styled like the Sync screen. */
+/** What was lifted, as towers of plates, and every workout under it. */
 export default function WorkoutsScreen() {
-  const { data, error, refetch } = useWorkouts();
-  const { refreshing, onRefresh } = usePullRefresh(refetch);
-  const workouts = data?.workouts ?? [];
-  const pending = workouts.filter((w) => w.kind === "pending").length;
-  const synced = workouts.length - pending;
+  const reading = useScreen<WorkoutsData>("workouts");
+  const router = useRouter();
+  const { data, error } = reading;
+  if (!data) return <Waiting name="What you lifted" reading={reading} />;
 
+  const open = (id: string) => router.push(`/workout/${encodeURIComponent(id)}` as Href);
   return (
-    <ScrollView
-      className="flex-1 bg-base"
-      contentContainerClassName="items-center px-5 py-6"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#77c8d1" />}
-    >
-      <View className="w-full max-w-2xl gap-4">
-        <View className="flex-row items-center gap-2">
-          <Text variant="headline">Workouts</Text>
-          {data && !data.dbConfigured ? <Badge label="No DB" tone="warm" /> : null}
-        </View>
-
-        <ServerError error={error} />
-
-        {/* Rollup */}
-        {workouts.length > 0 ? (
-          <Card className="gap-3">
-            <View className="flex-row justify-between">
-              {[
-                ["Total", `${workouts.length}`],
-                ["Synced", `${synced}`],
-                ["Pending", `${pending}`],
-              ].map(([label, val]) => (
-                <View key={label} className="items-center gap-0.5">
-                  <Text variant="micro" className="text-text-muted">{label}</Text>
-                  <Text variant="title" className="tabular-nums text-text">{val}</Text>
-                </View>
-              ))}
-            </View>
-          </Card>
-        ) : null}
-
-        {/* List — pending first, then terminal, each newest-first (server order). */}
-        <View className="gap-2">
-          {workouts.map((w) => {
-            const s = statusBadge(w);
-            return (
-              <Card key={w.hevy_id} className="gap-2">
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-1 pr-2">
-                    <Text variant="body" className="text-text" numberOfLines={1}>
-                      {w.title || "Untitled workout"}
-                    </Text>
-                    <Text variant="micro">
-                      {fmtWhen(w.synced_at)}
-                      {w.calories != null ? ` · ${w.calories} kcal` : ""}
-                      {w.avg_hr != null ? ` · ${w.avg_hr} bpm` : ""}
-                    </Text>
-                    {w.detail ? (
-                      <Text variant="micro" className="text-text-secondary" numberOfLines={1}>{w.detail}</Text>
-                    ) : null}
-                  </View>
-                  <Badge label={s.label} tone={s.tone} />
-                </View>
-              </Card>
-            );
-          })}
-          {data && workouts.length === 0 ? (
-            <Card><Text variant="body" className="text-text-secondary">No workouts recorded yet.</Text></Card>
-          ) : null}
-          {!data && !error ? (
-            <Card><Text variant="body" className="text-text-muted">Loading…</Text></Card>
-          ) : null}
-        </View>
+    <Scene title={data.title} under={data.under} picture={data.columns.length > 0 ? <Towers columns={data.columns} plate={data.plate} onOpen={open} /> : null} reading={reading}>
+      {data.columns.length > 0 ? <TowerDays columns={data.columns} /> : null}
+      <OldAnswer error={error} />
+      <View style={{ paddingHorizontal: EDGE, paddingTop: 36 }}>
+        <Facts facts={data.facts} />
       </View>
-    </ScrollView>
+      <Part title="All workouts" under={data.listUnder}>
+        {data.list.map((w, i) => (
+          <Row
+            key={w.id}
+            first={i === 0}
+            name={w.name}
+            under={`${w.day}, ${w.word}`}
+            value={w.value}
+            mark={w.state === "waits" || w.state === "failed" ? w.state : undefined}
+            onPress={() => open(w.id)}
+          />
+        ))}
+      </Part>
+    </Scene>
   );
 }

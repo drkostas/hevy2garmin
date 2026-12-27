@@ -1,3 +1,1 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Only the starter components read this file. The app has its colours in src/look/colours.ts. */

@@ -54,7 +54,7 @@ function LoginForm() {
   }
 
   return (
-    <Scene title="hevy2garmin" under="Your workouts travel from Hevy to Garmin" picture={<CableCar hevy garmin />}>
+    <Scene title="hevy2garmin" under="Your workouts travel from Hevy to Garmin." picture={<CableCar hevy garmin />}>
       <form onSubmit={onSubmit} className="mx-auto w-full space-y-4 px-6 pt-10 md:max-w-[380px] md:px-0 md:pt-12">
         <label className="block">
           <span className="mb-1.5 block">Your password</span>
