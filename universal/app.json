@@ -1,15 +1,18 @@
 {
   "expo": {
     "name": "hevy2garmin",
-    "slug": "universal",
+    "slug": "hevy2garmin",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "universal",
+    "scheme": "hevy2garmin",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "dev.gkos.hevy2garmin",
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Your hevy2garmin can run on a computer in your home. The app asks only the address that you type."
+      }
     },
     "android": {
       "package": "dev.gkos.hevy2garmin",
@@ -34,7 +37,8 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      "./plugins/plain-http"
     ],
     "experiments": {
       "typedRoutes": true,

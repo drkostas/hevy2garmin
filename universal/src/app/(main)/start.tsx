@@ -5,6 +5,7 @@ import { useScreen, type StartData } from "../../lib/api";
 import { Chain } from "../../look/pictures";
 import { usePalette } from "../../look/palette";
 import { EDGE, OldAnswer, Row, Scene, Waiting } from "../../look/scene";
+import { SyncNow } from "../../look/sync-now";
 import { Way } from "../../look/way";
 
 /** The workouts as a chain of mountains, the same ones in words, and how each of them gets to Garmin. */
@@ -31,7 +32,7 @@ export default function StartScreen() {
     />
   );
   return (
-    <Scene title={data.title} under={data.under} picture={<Chain columns={data.columns} />} foot={(seen) => <Way words={data.way} playing={seen && focused} />} reading={reading}>
+    <Scene title={data.title} under={data.under} action={<SyncNow sync={data.sync} onSent={reading.again} />} picture={<Chain columns={data.columns} />} foot={(seen) => <Way words={data.way} playing={seen && focused} />} reading={reading}>
       <OldAnswer error={error} />
       <View style={{ paddingHorizontal: EDGE, paddingTop: 12 }}>
         {ahead.map(row)}

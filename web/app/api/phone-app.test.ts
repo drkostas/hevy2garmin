@@ -40,7 +40,7 @@ function names(value: unknown): unknown {
 
 const app = path.resolve(__dirname, "../../../universal");
 // Read by their path, so the type check of web/ does not follow them into the app and its packages.
-const { answers } = await import(path.join(app, "scripts/pictures-data.ts"));
+const { phone } = await import(path.join(app, "scripts/pictures-data.ts"));
 const { DAY, NIGHT } = await import(path.join(app, "src/look/colours.ts"));
 
 const ask = (screen: string) => GET(new NextRequest(`http://localhost/api/phone/${screen}`), { params: Promise.resolve({ screen: screen.split("?")[0] }) });
@@ -55,11 +55,11 @@ describe("the answers for the phone app", () => {
   it.each(["start", "workouts", "exercises", "settings", "workout?id=w1"])("have the names of the example data for %s", async (screen) => {
     const res = await ask(screen);
     expect(res.status).toBe(200);
-    expect(names(answers[`/api/phone/${screen.split("?")[0]}`])).toEqual(names(await res.json()));
+    expect(names(phone[`/api/phone/${screen.split("?")[0]}`])).toEqual(names(await res.json()));
   });
 
   it("cover every screen of the example data", () => {
-    expect(Object.keys(answers).sort()).toEqual(["exercises", "settings", "start", "workout", "workouts"].map((s) => `/api/phone/${s}`));
+    expect(Object.keys(phone).sort()).toEqual(["exercises", "settings", "start", "workout", "workouts"].map((s) => `/api/phone/${s}`));
   });
 
   it("say what the website says", async () => {
@@ -72,12 +72,14 @@ describe("the answers for the phone app", () => {
     expect(failed).toMatchObject({ cloud: { kind: "thunder", lines: [expect.any(String), expect.any(String)] }, problem: { sentence: expect.any(String), wrote: "Garmin did not accept the file" } });
   });
 
-  it("name the website where a sentence asks for a button that the app does not have", async () => {
+  it("name the button that the app has too when nothing syncs by itself", async () => {
     const waits = { hevy_id: "w3", title: "Leg day", start_time: ROW.start_time, exercises: kept };
     const connected = { status: "active", connected_at: null, has_key: true, has_token: true };
     db.answer = (q) => (q.includes("FROM platform_credentials") ? [connected] : q.includes("count(*)") ? [{ n: 1 }] : q.includes("FROM hevy_workouts h") && !q.includes("scheduled_date") ? [waits] : []);
-    expect((await (await ask("settings")).json()).under).toBe("Hevy and Garmin are connected. Press Sync now on the website to send it.");
-    expect((await (await ask("start")).json()).under).toMatch(/Press Sync now on the website to send it\.$/);
+    expect((await (await ask("settings")).json()).under).toBe("Hevy and Garmin are connected. Press Sync now to send it.");
+    const start = await (await ask("start")).json();
+    expect(start.under).toMatch(/Press Sync now to send it\.$/);
+    expect(start.sync).toEqual({ connected: true, waiting: 1 });
   });
 
   it("are 404 for a workout or a screen that does not exist", async () => {
