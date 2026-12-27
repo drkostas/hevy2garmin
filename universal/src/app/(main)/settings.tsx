@@ -1,5 +1,9 @@
-import { Linking, Pressable, View } from "react-native";
-import { API_BASE, useScreen, type SettingsData } from "../../lib/api";
+import Constants from "expo-constants";
+import { useState } from "react";
+import { Linking, View } from "react-native";
+import { useScreen, type SettingsData } from "../../lib/api";
+import { signOut, useServer } from "../../lib/server";
+import { Button } from "../../look/controls";
 import { CableCar } from "../../look/pictures";
 import { usePalette } from "../../look/palette";
 import { EDGE, Facts, OldAnswer, Part, Scene, Waiting } from "../../look/scene";
@@ -9,6 +13,8 @@ import { Words } from "../../look/words";
 export default function SettingsScreen() {
   const reading = useScreen<SettingsData>("settings");
   const palette = usePalette();
+  const { base } = useServer();
+  const [wrong, setWrong] = useState<string | null>(null);
   const { data, error } = reading;
   if (!data) return <Waiting name="Settings" reading={reading} />;
 
@@ -19,16 +25,19 @@ export default function SettingsScreen() {
       <View style={{ paddingHorizontal: EDGE, paddingTop: 28 }}>
         <Facts facts={data.connections.map((c) => ({ name: c.name, value: c.connected ? "Connected" : "Not connected" }))} />
       </View>
-      <Part title="Your server" under={`${API_BASE}, version ${data.version}. Everything that changes something is on its website.`}>
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => void Linking.openURL(`${API_BASE}/settings`)}
-          style={({ pressed }) => ({ alignSelf: "flex-start", minHeight: 48, justifyContent: "center", borderRadius: 10, paddingHorizontal: 20, backgroundColor: palette.on, opacity: pressed ? 0.7 : 1 })}
-        >
-          <Words strong color={palette.floor}>
-            Open the website
+      <Part title="Your hevy2garmin" under={`${base}, version ${data.version}. Everything but a sync is changed on its website.`}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          <Button link label="Open the website" onPress={() => void Linking.openURL(`${base}/settings`)} />
+          <Button quiet label="Sign out" onPress={() => void signOut().then(setWrong)} />
+        </View>
+        {wrong ? (
+          <Words strong color={palette.alarm} style={{ marginTop: 14 }} accessibilityRole="alert">
+            {wrong}
           </Words>
-        </Pressable>
+        ) : null}
+        <Words size={15} color={palette["on-soft"]} style={{ marginTop: 18 }}>
+          {`This app is version ${Constants.expoConfig?.version ?? "unknown"}.`}
+        </Words>
       </Part>
     </Scene>
   );

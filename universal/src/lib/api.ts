@@ -4,18 +4,13 @@ import type { Column, DrawnState, ExercisePeak } from "../../../web/lib/look/dra
 import type { DrawnSet } from "../../../web/lib/look/mountains";
 import type { WayWords } from "../../../web/lib/look/way-picture";
 import { errorText } from "./error-text";
+import { ask as askServer, kept } from "./server";
 
 /**
- * What the app reads from a hevy2garmin server, the one in web/. EXPO_PUBLIC_API_URL names it for a
- * phone. The words and numbers are made on the server (web/lib/look/phone.ts), and the app draws them.
- * web/app/api/phone-app.test.ts keeps the example data of the app equal to the server's answers.
+ * What the app reads from a hevy2garmin server, the one in web/. The words and numbers are made on the
+ * server (web/lib/look/phone.ts), and the app draws them. web/app/api/phone-app.test.ts keeps the example
+ * data of the app equal to the server's answers.
  */
-export const API_BASE = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3456").replace(/\/+$/, "");
-
-/** Personal API token, for a server that keeps /api/* behind a sign-in. Empty in local development. */
-const API_TOKEN = process.env.EXPO_PUBLIC_API_TOKEN;
-const HEADERS: Record<string, string> = API_TOKEN ? { Authorization: `Bearer ${API_TOKEN}` } : {};
-
 export interface Fact {
   name: string;
   value: string;
@@ -27,6 +22,8 @@ export interface StartData {
   /** From the oldest to the ones ahead. */
   columns: Column[];
   newest: string | null;
+  /** Whether Hevy and Garmin are connected, and how many workouts wait in Hevy. */
+  sync: { connected: boolean; waiting: number };
   /** What stands under the picture that shows how a workout gets to Garmin. */
   way: WayWords & { after: string };
 }
@@ -80,8 +77,6 @@ export interface SettingsData {
   version: string;
 }
 
-/** Answers from before, so a screen that opens again has something to show at once. */
-const kept = new Map<string, { data: unknown; at: number }>();
 /** After this long an answer is asked for again when somebody comes back to the app. */
 const FRESH_MS = 60_000;
 
@@ -105,16 +100,15 @@ export function useScreen<T>(path: string): Reading<T> {
     const mine = ++newest.current;
     const tell = (next: (now: Omit<Reading<T>, "again">) => Omit<Reading<T>, "again">) => mine === newest.current && setState(next);
     try {
-      const res = await fetch(`${API_BASE}/api/phone/${path}`, { headers: HEADERS });
-      const said: unknown = await res.json().catch(() => null);
-      if (!res.ok || said === null) {
-        tell((now) => ({ ...now, error: errorText(res.status, said), missing: res.status === 404, asking: false }));
+      const { ok, status, data } = await askServer(`/api/phone/${path}`);
+      if (!ok || data === null) {
+        tell((now) => ({ ...now, error: errorText(status, data), missing: status === 404, asking: false }));
         return;
       }
-      kept.set(path, { data: said, at: Date.now() });
-      tell(() => ({ data: said as T, error: null, asking: false }));
+      kept.set(path, { data, at: Date.now() });
+      tell(() => ({ data: data as T, error: null, asking: false }));
     } catch {
-      tell((now) => ({ ...now, error: `Nothing answers at ${API_BASE}.`, missing: false, asking: false }));
+      tell((now) => ({ ...now, error: "Nothing answers there at the moment.", missing: false, asking: false }));
     }
   }, [path]);
 

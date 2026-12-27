@@ -3,6 +3,8 @@ import { useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Fact, Reading } from "../lib/api";
+import { changeAddress } from "../lib/server";
+import { Button } from "./controls";
 import { usePalette } from "./palette";
 import { Value, Words } from "./words";
 
@@ -14,6 +16,8 @@ const SEEN = 160;
 interface SceneProps {
   title: string;
   under?: string;
+  /** The one button of the page, under its words. */
+  action?: React.ReactNode;
   /** Above the title, such as the way back. */
   before?: React.ReactNode;
   picture?: React.ReactNode;
@@ -24,7 +28,7 @@ interface SceneProps {
 }
 
 /** The frame of every screen: the sky with its title and picture, and the floor under it. */
-export function Scene({ title, under, before, picture, children, foot, reading }: SceneProps) {
+export function Scene({ title, under, action, before, picture, children, foot, reading }: SceneProps) {
   const palette = usePalette();
   const { top } = useSafeAreaInsets();
   const [seen, setSeen] = useState(false);
@@ -40,6 +44,8 @@ export function Scene({ title, under, before, picture, children, foot, reading }
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ flexGrow: 1 }}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         {...(foot && {
           scrollEventThrottle: 100,
           onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => look({ scrolled: e.nativeEvent.contentOffset.y }),
@@ -62,6 +68,7 @@ export function Scene({ title, under, before, picture, children, foot, reading }
                 {under}
               </Words>
             ) : null}
+            {action ? <View style={{ marginTop: 18 }}>{action}</View> : null}
           </View>
           {picture}
         </View>
@@ -150,7 +157,13 @@ export function Row({ name, under, value, mark, hot, first, onPress }: { name: s
 /** While the first answer is on its way, and when none came. */
 export function Waiting({ name, reading, before }: { name: string; reading: Reading<unknown>; before?: React.ReactNode }) {
   return reading.error ? (
-    <Scene title={reading.missing ? "This is not here" : "No answer from your server"} under={`${reading.error} Pull down to ask again.`} reading={{ ...reading, data: true }} before={before} />
+    <Scene
+      title={reading.missing ? "This is not here" : "No answer from your server"}
+      under={`${reading.error} Pull down to ask again.`}
+      action={reading.missing ? null : <Button sky quiet label="Change the address" onPress={changeAddress} />}
+      reading={{ ...reading, data: true }}
+      before={before}
+    />
   ) : (
     <Scene title={name} under="Asking your server." before={before} />
   );

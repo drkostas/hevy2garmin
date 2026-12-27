@@ -118,6 +118,43 @@ export function stepLoop(prev: LoopState, input: StepInput): StepOutput {
   return { state: { ...s, done: true, message: "All caught up." }, cont: false };
 }
 
+/** Sends one request to the server, with the address and the sign-in of whoever asks. */
+export type Post = (path: string, body: object) => Promise<{ status: number; data: unknown }>;
+
+/** So many steps at most, so a server that never says "none" cannot keep a run going. */
+const MOST = 500;
+
+/**
+ * Sends every workout that waits, one after the other, and tells `show` about each step. The website and
+ * the phone app both press "Sync now" through this. `stopped` is asked before each workout.
+ */
+export async function sendAll({ post, show, stopped }: { post: Post; show: (now: LoopState) => void; stopped: () => boolean }): Promise<LoopState> {
+  let now: LoopState = { ...initialLoopState };
+  show(now);
+  for (let i = 0; i < MOST; i++) {
+    if (stopped()) {
+      now = { ...now, done: true, message: `Stopped after ${now.synced + now.skipped}. The others still wait.` };
+      break;
+    }
+    try {
+      const { status, data } = await post("/api/sync-one?live=1&batch=1", { live: 1 });
+      const step = stepLoop(now, { httpStatus: status, result: (data ?? {}) as SyncOneLike });
+      now = step.state;
+      show(now);
+      if (!step.cont) break;
+    } catch (err) {
+      now = { ...now, done: true, errorKind: "generic", message: err instanceof Error ? err.message : "Network error." };
+      break;
+    }
+  }
+  show(now);
+  // One row in the list of syncs for the whole run. /api/sync-one is asked once for every workout, so the
+  // totals go once, here, where the run ends (#611). The sync itself is over by then, so a row that could
+  // not be written is never told as a sync that failed.
+  await post("/api/sync-run", { synced: now.synced, skipped: now.skipped, failed: now.errorKind ? 1 : 0 }).catch(() => {});
+  return now;
+}
+
 /** Human message for an error kind (with an actionable hint). */
 export function errorHint(kind: ErrorKind): string {
   switch (kind) {

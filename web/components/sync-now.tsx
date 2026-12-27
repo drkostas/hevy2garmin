@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { IntentLink } from "@/components/intent-link";
 import { withBasePath } from "@/lib/base-path";
-import { errorText, initialLoopState, loopPercent, stepLoop, type LoopState, type SyncOneLike } from "@/lib/sync-loop";
+import { errorText, loopPercent, sendAll, type LoopState, type SyncOneLike } from "@/lib/sync-loop";
 
 /** What /api/sync-one says, as far as this button shows it. */
 interface OneResult extends SyncOneLike {
@@ -44,15 +44,6 @@ async function post<T>(url: string, body: object): Promise<{ status: number; ok:
     body: JSON.stringify(body),
   });
   return { status: res.status, ok: res.ok, data: (await res.json().catch(() => ({}))) as T & { error?: string } };
-}
-
-/**
- * One row in the list of syncs for the whole run. The loop asks /api/sync-one once for every
- * workout, so the totals go once, here, where the run ends (#611). The sync itself is over by then,
- * so a row that could not be written is never told as a sync that failed.
- */
-async function recordRun(state: LoopState): Promise<void> {
-  await post("/api/sync-run", { synced: state.synced, skipped: state.skipped, failed: state.errorKind ? 1 : 0 }).catch(() => {});
 }
 
 type Busy = null | "all" | "one" | "look" | "server";
@@ -95,31 +86,11 @@ export function SyncNow({ ready, waiting = null, onServer = false }: { ready: bo
     }
   }
 
-  const sendAll = () =>
+  const sendAllNow = () =>
     run("all", async () => {
       stop.current = false;
-      let now: LoopState = { ...initialLoopState };
-      setLoop(now);
-      // The number of steps is bounded, so a server that never says "none" cannot keep it running.
-      for (let i = 0; i < 500; i++) {
-        if (stop.current) {
-          now = { ...now, done: true, message: `Stopped after ${now.synced + now.skipped}. The others still wait.` };
-          break;
-        }
-        try {
-          const { status, data } = await post<SyncOneLike>("/api/sync-one?live=1&batch=1", { live: 1 });
-          const step = stepLoop(now, { httpStatus: status, result: data });
-          now = step.state;
-          setLoop(now);
-          if (!step.cont) break;
-        } catch (err) {
-          now = { ...now, done: true, errorKind: "generic", message: err instanceof Error ? err.message : "Network error." };
-          break;
-        }
-      }
-      setLoop(now);
-      await recordRun(now);
-      if (now.synced > 0) router.refresh();
+      const { synced } = await sendAll({ post, show: setLoop, stopped: () => stop.current });
+      if (synced > 0) router.refresh();
     });
 
   const sendOne = () =>
@@ -186,7 +157,7 @@ export function SyncNow({ ready, waiting = null, onServer = false }: { ready: bo
               Stop after this one
             </button>
           ) : (
-            <button type="button" className="btn" disabled={busy !== null} onClick={sendAll}>
+            <button type="button" className="btn" disabled={busy !== null} onClick={sendAllNow}>
               Send all that wait
             </button>
           )}
