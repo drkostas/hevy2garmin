@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { after, connection } from "next/server";
 import { IntentLink } from "@/components/intent-link";
-import { OneWorkout, Value } from "@/components/look/pictures";
+import { OneWorkout, SmallRange, Value } from "@/components/look/pictures";
 import { Part, Scene } from "@/components/look/scene";
 import { PlanButton } from "@/components/plan-button";
 import { PlanReplace } from "@/components/plan-replace";
@@ -32,9 +32,9 @@ const sets = (all: { kg: number; reps: number }[], unit: WeightUnit) => {
 };
 
 /** The sets as mountains. A set without a weight of its own takes its repetitions. */
-const drawn = (lifts: Lift[]): DrawnSet[] => lifts.flatMap((l, e) => Array.from({ length: l.sets }, () => ({ e, kg: l.kg ?? null, reps: l.reps[1], secs: null })));
+const drawn = (lifts: Lift[]): DrawnSet[] => lifts.flatMap((l, e) => Array.from({ length: l.sets }, () => ({ e, kg: l.kg ?? null, reps: l.reps[1], secs: null, more: l.change === "up" })));
 
-function LiftRow({ lift, workout, unit, day }: { lift: Lift; workout: number; unit: WeightUnit; day: (d: string) => string }) {
+function LiftRow({ lift, at, workout, unit, day }: { lift: Lift; at: number; workout: number; unit: WeightUnit; day: (d: string) => string }) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-8 gap-y-3 py-5">
       <div className="min-w-0">
@@ -48,6 +48,7 @@ function LiftRow({ lift, workout, unit, day }: { lift: Lift; workout: number; un
         <span className={lift.kg === undefined ? "font-[650]" : "big text-[28px]"}>{lift.kg === undefined ? "Your choice" : <>{lift.next && <span className="block text-[16px] font-[450] tracking-normal">Above</span>}<Value text={weightText(lift.kg, unit)} /></>}</span>
         {lift.change && <span className={`mt-1 max-w-[12ch] text-balance text-[15px] leading-snug ${lift.change === "up" ? "font-[650] text-hot" : "text-soft"}`}>{CHANGE[lift.change]}</span>}
       </div>
+      <SmallRange sets={drawn([lift]).map((s) => ({ ...s, e: at }))} className="col-start-2 row-start-2 h-12 w-24 self-end justify-self-end" />
       <PlanReplace key={lift.name} workout={workout} name={lift.name} title={lift.title} />
     </li>
   );
@@ -79,7 +80,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           {view.lengths.map((m) => <IntentLink key={m} href={href(asked, m === view.usual ? undefined : m)} aria-current={view.minutes === m ? "true" : undefined} className={`${view.minutes === m ? "btn" : "ghost"} small`}>{m} min</IntentLink>)}
         </nav>
       }
-      picture={<OneWorkout sets={all} state="next" value={heaviest ? weightText(heaviest, unit) : null} label={`${all.length} sets as mountains, from the first to the last.${heaviest ? ` The highest is ${weightText(heaviest, unit)}.` : ""}`} />}
+      picture={<OneWorkout sets={all} state="plan" behind={view.row.flatMap((w, i) => (i === today.workout ? [] : [drawn(w.lifts)]))} value={heaviest ? weightText(heaviest, unit) : null} label={`${all.length} sets as mountains, from the first to the last.${heaviest ? ` The highest is ${weightText(heaviest, unit)}.` : ""}`} />}
     >
       <div className="mx-[4.2%] grid pt-5 max-lg:hidden" style={{ gridTemplateColumns: today.lifts.map((l) => `${l.sets}fr`).join(" ") }} aria-hidden="true">
         {today.lifts.map((l) => <span key={l.name} className="line-clamp-2 px-2 text-center leading-snug">{l.title.replace(/\s*\([^)]*\)\s*$/, "")}</span>)}
@@ -121,7 +122,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
       <Part title="Exercises">
         <ol className="rows max-w-[860px]">
-          {today.lifts.map((l) => <LiftRow key={l.name} lift={l} workout={today.workout} unit={unit} day={(d) => `On ${date.format(new Date(`${d}T12:00:00Z`))}`} />)}
+          {today.lifts.map((l, i) => <LiftRow key={l.name} lift={l} at={i} workout={today.workout} unit={unit} day={(d) => `On ${date.format(new Date(`${d}T12:00:00Z`))}`} />)}
         </ol>
       </Part>
 
@@ -129,8 +130,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         <ol className="rows max-w-[860px] pb-14">
           {view.row.map((w, i) => (
             <li key={w.name}>
-              <IntentLink href={href(i === view.next ? undefined : i, undefined)} aria-current={i === today.workout ? "true" : undefined} className={`flex min-h-12 items-center justify-between gap-6 py-3 hover:underline hover:underline-offset-4 ${i === today.workout ? "font-[750]" : ""}`}>
-                <span>{w.name}</span>
+              <IntentLink href={href(i === view.next ? undefined : i, undefined)} aria-current={i === today.workout ? "true" : undefined} className={`flex min-h-12 items-center gap-5 py-3 hover:underline hover:underline-offset-4 ${i === today.workout ? "font-[750]" : ""}`}>
+                <SmallRange sets={drawn(w.lifts).filter((s, j, all) => s.e !== all[j - 1]?.e)} className="h-11 w-20 shrink-0" />
+                <span className="min-w-0 flex-1">{w.name}</span>
                 <span className={`shrink-0 ${i === view.next ? "font-[650] text-hot" : "font-[450] text-soft"}`}>{i === view.next ? "Next" : w.last ? date.format(new Date(w.last)) : "Not done yet"}</span>
               </IntentLink>
             </li>
