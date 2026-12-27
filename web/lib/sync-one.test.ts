@@ -167,11 +167,11 @@ describe("listCandidates (route shim)", () => {
  * told and the engine needs no release.
  *
  * Requested by a user whose whole Hevy back catalogue showed as pending,
- * because he had entered those sessions into Garmin by hand before finding the
+ * because they had entered those sessions into Garmin by hand before finding the
  * tool.
  */
 describe("sync start date", () => {
-  const OLD = { id: "old", title: "Before he installed it", start_time: "2025-06-01T10:00:00Z" };
+  const OLD = { id: "old", title: "Before it was installed", start_time: "2025-06-01T10:00:00Z" };
   const NEW = { id: "new", title: "After", start_time: "2026-09-15T18:00:00Z" };
 
   async function fetchWith(startDate: string | null) {
