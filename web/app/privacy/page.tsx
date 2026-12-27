@@ -82,7 +82,7 @@ export default async function PrivacyPage() {
       </Part>
 
       <Part title="Visits">
-        <p className="max-w-[66ch] text-soft">This site counts its visits to learn how many people come and how many programs. After 30 days the IP address is deleted and only that answer stays. Its cookies are the ones of the two sign-ins, and there are none for advertising. When a page breaks in your browser, the text of the error and the name of your browser are kept too, without your address.</p>
+        <p className="max-w-[66ch] text-soft">This site counts its visits to learn how many people come and how many programs. After 30 days the IP address is deleted and only that answer stays. Visits from before 12 December 2026 have no address any more, and the last backup that still holds them is deleted on 10 January 2027. Its cookies are the ones of the two sign-ins, and there are none for advertising. When a page breaks in your browser, the text of the error and the name of your browser are kept too, without your address.</p>
       </Part>
 
       <Part title="Who else sees it">
