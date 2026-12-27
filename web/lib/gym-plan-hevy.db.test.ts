@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import postgres from "postgres";
 import { HevyClient, HevyHttpError } from "hevy2garmin";
-import { loadPlan, loadQuestions, makeDraft, pushNext, restoreNext, saveLighter, setNext, takeDraft } from "./gym-plan";
+import { loadPlan, loadQuestions, makeDraft, pushAfterWorkout, pushNext, restoreNext, saveLighter, setNext, takeDraft } from "./gym-plan";
 import type { Sql } from "./pending-store";
 import { SCHEMA_STATEMENTS } from "./schema";
 import { keepWorkouts } from "./workout-sets";
@@ -141,6 +141,16 @@ describe.skipIf(!url)("the routines in Hevy", () => {
     create.mockImplementation(good);
     expect(await pushNext()).toBe(true);
     expect([inHevy.size, (await loadPlan())!.hevy!.failed]).toEqual([6, false]);
+  });
+
+  it("asks Hevy at once for a workout that Hevy has just reported", async () => {
+    await pushNext();
+    const start = new Date(Date.now() - 3_600_000).toISOString(), workout = { id: "new", title: "Push", start_time: start, end_time: new Date().toISOString(), updated_at: start, created_at: start, exercises: [{ title: "Bench Press (Barbell)", sets: [{ type: "normal", weight_kg: 60, reps: 10 }] }] };
+    const get = vi.spyOn(HevyClient.prototype, "getWorkoutEventsSince").mockResolvedValue({ events: [{ type: "updated", workout }], truncated: false } as never);
+    await pushNext();
+    expect([get.mock.calls.length, holds("Upper 45 min")]).toEqual([0, "Push"]);
+    await pushAfterWorkout();
+    expect(holds("Upper 45 min")).toBe("Pull");
   });
 
   it("lets the legs wait after a run, on the page and in the note, and only there", async () => {

@@ -55,7 +55,7 @@ const ROUTINE_IDS = ROUTINES.map((r) => r.id);
 
 /** A gym plan and a new one that nobody took yet. The routines in Hevy are switched off, so nothing is written there. */
 const PLAN = {
-  made: day(-30), never: [], once: [], changes: [], wishes: { workouts: 2, minutes: 60, more: ["biceps"], never: [LONG], steps: { barbell: 2.26796185 } },
+  made: day(-30), never: [], once: [], changes: [], wishes: { workouts: 2, minutes: 60, more: ["biceps"], never: [LONG], steps: { barbell: 2.5 } },
   workouts: [["Upper body, bench press and row", "Bench Press", "Bench Press (Barbell)", "Seated Row", "Seated Cable Row - Bar Grip"], ["Legs, squat and seated leg curl", "Squat", "Squat (Barbell)", "Seated Leg Curl", "Seated Leg Curl (Machine)"]].map(([name, a, one, b, two]) => ({
     name, group: name.split(",")[0], lifts: [[a, one], [b, two]].map(([n, title]) => ({ name: n, title, sets: 3, reps: [8, 12], rest: 90, warmup: [[60, 8]] })),
   })),

@@ -12,6 +12,11 @@ vi.mock("hevy2garmin", async (importOriginal) => ({
   acquireSyncLock: async () => ({ key: "sync", token: "t", release: async () => {} }),
 }));
 
+const later = vi.hoisted(() => [] as Array<() => unknown>);
+vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: (work: () => unknown) => void later.push(work) }));
+const pushAfterWorkout = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/gym-plan", () => ({ pushAfterWorkout }));
+
 import { GET } from "./route";
 
 function req(headers: Record<string, string> = {}): Request {
@@ -19,6 +24,7 @@ function req(headers: Record<string, string> = {}): Request {
 }
 
 beforeEach(() => {
+  later.length = 0;
   vi.clearAllMocks();
   delete process.env.CRON_SECRET;
   delete process.env.GITHUB_PAT;
@@ -37,6 +43,7 @@ describe("GET /api/cron/sync", () => {
     process.env.CRON_SECRET = "s3cret";
     const res = await GET(req({ authorization: "Bearer nope" }));
     expect(res.status).toBe(401);
+    expect(later).toEqual([]);
   });
 
   it("correct Bearer + GITHUB_PAT/REPO → dispatches, no engine loop", async () => {
@@ -51,6 +58,7 @@ describe("GET /api/cron/sync", () => {
     expect(json.mode).toBe("dispatch");
     expect(json.triggered).toBe(true);
     expect(syncOneWorkout).not.toHaveBeenCalled();
+    expect(later).toEqual([pushAfterWorkout]);
   });
 
   it("correct Bearer + no PAT → inline loop until none, counts synced", async () => {

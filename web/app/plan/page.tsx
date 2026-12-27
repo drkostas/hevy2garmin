@@ -65,7 +65,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const q = await searchParams, asked = whole(q.workout, 0, 20), minutes = whole(q.minutes, 15, 180);
   const [view, zone] = demo ? [demoPlan({ minutes, workout: asked }), undefined] : await Promise.all([loadPlan({ minutes, workout: asked }), loadDisplayZone(getDb())]);
   if (!view) redirect("/plan/new");
-  if (!demo) after(pushNext); // a workout that was logged since the last time changes the routines in Hevy
+  if (!demo) after(() => pushNext()); // a workout that was logged since the last time changes the routines in Hevy
   const { today, unit } = view, isNext = today.workout === view.next;
   const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: zone });
   const all = drawn(today.lifts), heaviest = Math.max(0, ...all.map((x) => x.kg ?? 0));
@@ -113,7 +113,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         {!view.hevy && (
           <div className="max-w-[66ch]">
             <h2 className="part">Do this workout in Hevy</h2>
-            <p className="mt-2 mb-4">Your Hevy gets a routine for each kind of workout, in three lengths. They change by themselves after you train. Your own routines and your workouts stay as they are.</p>
+            <p className="mt-2 mb-4">Your Hevy gets a routine for each kind of workout, in three lengths. They get the new weights after you train, at the latest when you open this page. Your own routines and your workouts stay as they are.</p>
             <PlanButton path="/api/plan/hevy" body={{ on: true }} className="btn max-sm:w-full" waiting="Writing to Hevy">Put the routines in Hevy</PlanButton>
           </div>
         )}

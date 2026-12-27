@@ -61,11 +61,12 @@ export type Problem = "refused" | "silent" | "reading" | "off";
 export const problemOf = (err: unknown): "refused" | "silent" => (err instanceof HevyAuthError ? "refused" : "silent");
 let failed: { at: number; problem: Problem } | null = null;
 
-async function loadLog(sql: Sql, plan: { made: string }): Promise<{ log: HevyWorkout[]; at: string | null; problem: Problem | null }> {
+/** Asks Hevy when the last answer is older than `oldest` milliseconds. */
+async function loadLog(sql: Sql, plan: { made: string }, oldest = FRESH_MS): Promise<{ log: HevyWorkout[]; at: string | null; problem: Problem | null }> {
   const kept = async (problem: Problem | null) => ({ log: await recentWorkouts(sql, undefined, plan.made), at: (await loadSetsState(sql)).readAt?.toISOString() ?? null, problem });
   const { enabled, readAt } = await loadSetsState(sql);
   if (!enabled) return kept("off");
-  if (readAt && Date.now() - readAt.getTime() < FRESH_MS) return kept(null);
+  if (readAt && Date.now() - readAt.getTime() < oldest) return kept(null);
   if (failed && Date.now() - failed.at < RETRY_MS) return kept(failed.problem);
   let problem: Problem | null;
   try {
@@ -138,7 +139,7 @@ let queue: Promise<unknown> = Promise.resolve();
 const inTurn = <T>(work: () => Promise<T>): Promise<T> => { const run = queue.then(work, work); queue = run.catch(() => null); return run; };
 
 /** Brings the routines in Hevy up to date. Gives false when that did not work. */
-export const pushNext = (): Promise<boolean> => inTurn(async () => {
+export const pushNext = (oldest = FRESH_MS): Promise<boolean> => inTurn(async () => {
   const sql = getDb(), state = await read<NextState>(sql, "gym_hevy");
   if (!state?.on) return true;
   let latest = state;
@@ -146,7 +147,7 @@ export const pushNext = (): Promise<boolean> => inTurn(async () => {
   try {
     const [routine, key] = await Promise.all([read<Plan>(sql, "gym_plan"), resolveHevyKey()]);
     if (!routine || !key) return false;
-    const { log, problem } = await loadLog(sql, routine);
+    const { log, problem } = await loadLog(sql, routine, oldest);
     if (problem) return false; // an old log can name a workout that is already done
     const now = new Date().toISOString(), client = hevy(key), [sessions, unit] = await Promise.all([sessionsOf(sql), loadWeightUnit(sql)]);
     // The new weights matter more than the note about a run, so they go to Hevy also when the runs could not be read.
@@ -173,6 +174,9 @@ export const pushNext = (): Promise<boolean> => inTurn(async () => {
     return false;
   }
 });
+
+/** For a workout that Hevy has just reported, and for a scheduled sync. It never fails the sync. */
+export const pushAfterWorkout = async (): Promise<void> => { await pushNext(0).catch(() => null); };
 
 /** Creates the routines again that the user deleted in Hevy, after they changed their mind. */
 export async function restoreNext(): Promise<boolean> {
