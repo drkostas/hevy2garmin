@@ -104,7 +104,7 @@ function productionRuntime(): boolean {
 /* The README's promise (Securing the dashboard, #550): without H2G_PASSWORD the app refuses to
    serve anything but the setup page, so a public URL is never open by accident. These are the
    only paths a production deploy answers while no password or secret is configured. /api/cron
-   carries its own bearer check (#473). */
+   carries its own bearer check (#473), and /api/scheduled-sync is the timer's. */
 const UNCONFIGURED_PATHS = [
   "/setup",
   "/login",
@@ -112,6 +112,7 @@ const UNCONFIGURED_PATHS = [
   "/api/logout",
   "/api/session-epoch",
   "/api/cron",
+  "/api/scheduled-sync",
   "/api/version",
   "/api/client-error",
 ];
@@ -153,7 +154,7 @@ async function currentEpoch(origin: string): Promise<number> {
   return epochCache.n;
 }
 
-// /api/cron/* carries a bearer (Vercel Cron, the generated GitHub Actions workflow) and no
+// /api/cron/* carries a bearer (a scheduler of your own, or the Hevy webhook) and no
 // session cookie; each cron route checks CRON_SECRET itself. Gating it here 401'd every
 // scheduled sync before that check ran (#473).
 // /api/version is open on purpose (#616). It answers "which build is this deployment
@@ -162,12 +163,15 @@ async function currentEpoch(origin: string): Promise<number> {
 // commit of a public repository and reads no database and no credential.
 // /api/client-error takes the optional error reports from a visitor's browser. It forwards
 // them only when a collector is configured, always answers 204 and reads nothing.
+// /api/scheduled-sync has no public address on Vercel, where only the timer starts it, and answers 404
+// everywhere else.
 const PUBLIC_PATHS = [
   "/login",
   "/api/login",
   "/api/logout",
   "/api/session-epoch",
   "/api/cron",
+  "/api/scheduled-sync",
   "/api/version",
   "/api/client-error",
 ];
@@ -179,7 +183,8 @@ const STATIC_PREFIX = /^\/(_next|favicon|manifest|icons|robots|sitemap)/;
    one existed. Signing in and out stays allowed so the demo can be browsed. */
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 // The try-out routes (#909) change nothing here: they write only to the visitor's own Garmin account.
-const DEMO_ALLOWED = ["/api/login", "/api/logout", "/api/client-error", "/api/try"];
+// /api/scheduled-sync answers the timer itself that a demo has nothing to do, so its runs are not listed as failed.
+const DEMO_ALLOWED = ["/api/login", "/api/logout", "/api/client-error", "/api/try", "/api/scheduled-sync"];
 // In the demo these read-only API answers are fixed sample data, so Vercel's CDN
 // can hold them and a page view need not re-invoke a function. These few are left
 // out: cron must run, session-epoch/login/logout are auth, version must stay fresh

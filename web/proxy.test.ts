@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { proxy } from "./proxy";
 
 // Auth configured (H2G_PASSWORD), no session cookie on any request: the shape of a
-// Vercel Cron / GitHub Actions caller. The epoch endpoint is stubbed so the proxy
+// scheduler that calls /api/cron. The epoch endpoint is stubbed so the proxy
 // never fetches.
 function req(path: string, headers: Record<string, string> = {}, method = "GET"): NextRequest {
   return new NextRequest(`http://h${path}`, { headers, method });
@@ -247,6 +247,27 @@ describe("proxy: /api/version answers without a session (#616)", () => {
  * else. It must not weaken a deployment that HAS one, and it must not let a
  * write through, which is what the last two tests here are for.
  */
+describe("proxy: Vercel's timer reaches /api/scheduled-sync, which decides by itself", () => {
+  const timer = () => proxy(req("/api/scheduled-sync", { "ce-type": "com.vercel.schedule.v1beta" }, "POST"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("with a password, without one, and on the demo", async () => {
+    vi.stubEnv("VERCEL", "1");
+    expect(passedThrough(await timer())).toBe(true);
+    delete process.env.H2G_PASSWORD;
+    expect(passedThrough(await timer())).toBe(true);
+    process.env.DEMO_MODE = "true";
+    expect(passedThrough(await timer())).toBe(true);
+  });
+
+  it("the same call to another address is still refused", async () => {
+    vi.stubEnv("VERCEL", "1");
+    delete process.env.H2G_PASSWORD;
+    expect((await proxy(req("/api/sync", { "ce-type": "com.vercel.schedule.v1beta" }, "POST"))).status).toBe(401);
+    expect((await proxy(req("/api/scheduled-sync-other", {}, "POST"))).status).toBe(401);
+  });
+});
+
 describe("proxy: DEMO_MODE makes an unconfigured deploy browsable (#634)", () => {
   beforeEach(() => {
     delete process.env.H2G_PASSWORD;

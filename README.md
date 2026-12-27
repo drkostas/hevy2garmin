@@ -151,14 +151,14 @@ You're on the start page. Click **Sync now**, then **Send all that wait** to bac
 
 > **EU users:** If you see an upload consent error, go to [Garmin Connect Settings](https://connect.garmin.com/modern/settings) > scroll to **Data** > enable **Device Upload**. This is a one-time Garmin GDPR requirement.
 
-To keep future workouts syncing automatically, open **Settings**. It needs a GitHub token so it can schedule the job on your fork: create one with `repo` and `workflow` scopes [here](https://github.com/settings/tokens/new?scopes=repo,workflow&description=hevy2garmin) (set **Expiration** to **No expiration** so it doesn't stop later), paste it under **GitHub token**, switch **Sync by itself** on and click **Save settings**. It syncs new workouts every 2 hours.
+To keep future workouts syncing automatically, open **Settings**, switch **Sync by itself** on and click **Save settings**. From then on a timer on Vercel starts the sync every 2 hours, or as often as you choose there. It takes the workouts you finish from that moment. Older ones wait until you press **Sync now**. The free Vercel plan is enough, and you need no GitHub token for it.
 
 > **Sync timing:** hevy2garmin waits `sync.grace_period_minutes` (default 120)
 > after a workout ends before syncing it automatically, so your Garmin watch
 > activity can land first and it merges into one activity instead of creating a
-> duplicate. On Vercel the default cron runs once a day; if your plan allows,
-> lower the cron interval (e.g. every few hours) so recently-finished workouts
-> sync the same day. Manual "Sync now" always ignores the grace period.
+> duplicate. Manual "Sync now" always ignores the grace period.
+
+> **You used the older version with a GitHub token?** Then a workflow in your fork did the syncing. GitHub switches such a workflow off when a repository had no change for 60 days, and no page here told you. The timer on Vercel replaces it. Its first run goes on where the last automatic sync ended, and switches the workflow off with the token you saved, which is the same as **Disable workflow** on GitHub. **Settings** says on which day it did that. When the token is missing or no longer valid, the page says so and links to the switch. No workout is sent twice, because both ways note in your database which workout they take.
 
 **That's it.** Check [Garmin Connect](https://connect.garmin.com/modern/activities) to see your workouts with proper exercise names, sets, reps, and weights.
 
@@ -405,15 +405,13 @@ With Docker, put `H2G_BASE_PATH=/tools/hevy2garmin` in `.env` before `docker com
 
 The web app syncs when you press **Sync Now**, on its cron route, and on a Hevy webhook (`POST /api/cron/webhook` with `Authorization: Bearer <CRON_SECRET>`). The CLI is the other option: `hevy2garmin sync` from cron, with credentials saved by `hevy2garmin init`.
 
-The cron route is `GET /api/cron/sync` with the same bearer. Vercel calls it daily; a self-hosted box needs a scheduler of its own. The compose file above has one. With plain cron it is this line, with your secret written in place of `$CRON_SECRET`, because cron does not read `.env`:
+The cron route is `GET /api/cron/sync` with the same bearer. It is for a self-hosted box, which needs a scheduler of its own. On Vercel a timer in `web/vercel.json` calls `/api/scheduled-sync` instead. The compose file above has one. With plain cron it is this line, with your secret written in place of `$CRON_SECRET`, because cron does not read `.env`:
 
 ```bash
 0 */2 * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:8096/api/cron/sync
 ```
 
-Leave `GITHUB_PAT` and `GITHUB_REPO` unset on a self-hosted box. With both set, the route hands the run to the GitHub Actions workflow on your fork instead of syncing on the server.
-
-The dashboard's **Auto-sync** toggle and interval schedule that GitHub Actions workflow, so on a self-hosted box they change nothing. Set `H2G_SERVER_SYNC_SCHEDULE` to how often your scheduler runs, in words (`every 2 hours`): the dashboard and Settings then show that schedule in place of the toggle, the interval and the GitHub token, and **Sync all** says it runs on the server.
+The **Sync by itself** switch belongs to the timer on Vercel, so a self-hosted box does not show it. Set `H2G_SERVER_SYNC_SCHEDULE` to how often your scheduler runs, in words (`every 2 hours`), and Settings shows that instead.
 
 ### Syncing on a Hevy webhook
 
@@ -457,7 +455,7 @@ The paths inside the container are unchanged, so nothing needs moving.
 
 ### Vercel (fork-based deploy)
 
-The dashboard shows a banner when the original repo has changes your version doesn't have yet (set `H2G_UPDATE_CHECK=off` to turn it off). Its **Update now** button does what **Sync fork** does below, and needs the GitHub token saved in Settings.
+The dashboard shows a banner when the original repo has changes your version doesn't have yet (set `H2G_UPDATE_CHECK=off` to turn it off). Its **Update now** button does what **Sync fork** does below. It needs a GitHub token, which you create with the scopes `repo` and `workflow` [here](https://github.com/settings/tokens/new?scopes=repo,workflow&description=hevy2garmin) and save in Settings. Without one, follow the steps below.
 
 Your Vercel project is linked to your GitHub fork. To get the latest version:
 

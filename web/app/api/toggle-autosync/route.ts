@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { applyAutoSync } from "@/lib/auto-sync";
+import { autoSyncSwitchedOff } from "@/lib/scheduled-sync";
 
 // Reads/writes the app_cache config at request time — never at build.
 export const dynamic = "force-dynamic";
@@ -11,8 +11,7 @@ export const dynamic = "force-dynamic";
  *
  * Flips (or sets, when `enabled` is given) the scheduled-sync switch, stored as
  * app_cache 'auto_sync'.enabled — the same value the settings form edits. The
- * interval and any other keys are preserved. DB-only; mirrors the Python
- * /api/toggle-autosync.
+ * interval and any other keys are preserved.
  */
 export async function POST(request: Request) {
   let body: { enabled?: unknown } = {};
@@ -42,14 +41,13 @@ export async function POST(request: Request) {
     const enabled =
       typeof body.enabled === "boolean" ? body.enabled : !Boolean(current.enabled);
     const next = { ...current, enabled };
-    const applied = await applyAutoSync(sql, { enabled, intervalMinutes: Number(current.interval_minutes) || 120 });
-    if (!applied.ok) return NextResponse.json({ ok: false, error: applied.error }, { status: applied.status });
     await sql`
       INSERT INTO app_cache (key, value, updated_at)
       VALUES ('auto_sync', ${sql.json(next)}, NOW())
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
     `;
-    return NextResponse.json({ ok: true, enabled, ...(applied.message ? { message: applied.message } : {}) });
+    if (current.enabled && !enabled) await autoSyncSwitchedOff(sql);
+    return NextResponse.json({ ok: true, enabled });
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ ok: false, error }, { status: 500 });

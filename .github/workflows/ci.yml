@@ -184,8 +184,8 @@ jobs:
     # Job-level on purpose, not per-step. `next start` re-reads next.config.ts,
     # so setting it on the build alone leaves the server disagreeing with the
     # build it is serving and printing a standalone warning about a
-    # non-standalone build. `process.env.VERCEL` is also read at RUNTIME by
-    # app/api/toggle-autosync/route.ts, and on Vercel that variable is always
+    # non-standalone build. `process.env.VERCEL` is also read at RUNTIME by the
+    # automatic sync and the update check, and on Vercel that variable is always
     # set, so job scope is the production-faithful choice rather than a
     # convenience. Verified: vitest 213/213 and the smoke pass with it set.
     #
