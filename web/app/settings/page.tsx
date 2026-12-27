@@ -200,7 +200,7 @@ export default async function SettingsPage() {
   return (
     <Scene
       title="Settings"
-      under={both ? "Your workouts travel from Hevy to Garmin" : `${hevy ? "Garmin is" : garmin ? "Hevy is" : "Hevy and Garmin are"} not connected yet`}
+      under={both ? "Your workouts travel from Hevy to Garmin." : `${hevy ? "Garmin is" : garmin ? "Hevy is" : "Hevy and Garmin are"} not connected yet.`}
       action={
         !both && (
           <span className="first">

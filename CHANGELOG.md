@@ -31,6 +31,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - The web pages have a new look, drawn from your own sets. The start page is a chain of mountains, one group for each workout, with snow on the ones that are on Garmin, yellow for the ones that wait, red for one that did not arrive and white outlines for the routines in Garmin's calendar. One workout is a mountain for each exercise and a peak for each set, **Workouts** shows what you lifted as towers of plates, and **Routines** and **Exercises** have a picture too. The pages are light or dark like your device. What moved: the six numbers of the old dashboard are on **Workouts**, "Preview" and "Sync all" are behind **Sync now** ("Look first, send nothing" and "Send all that wait"), auto-sync and the list of past syncs are in **Settings**, and `/history` leads to `/workouts`. The drawing of the way from Hevy to Garmin is gone from the start page. Nothing about a sync changed (#907, #921).
+- The phone app has the look of the web pages, with **Start**, **Workouts**, **Exercises**, **Settings** and a page for one workout. It is light or dark like the phone. The app reads whole screens from `GET /api/phone/start`, `workouts`, `workout?id=`, `exercises` and `settings`, so it needs a server of the same version or newer. It still changes nothing by itself. The routes that an older app reads stay (#925).
 
 ### Fixed
 
