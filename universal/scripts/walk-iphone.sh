@@ -8,6 +8,7 @@ set -uo pipefail
 
 app=$(jq -r .expo.ios.bundleIdentifier ../app.json)
 log=$(mktemp)
+export MAESTRO_DRIVER_STARTUP_TIMEOUT=150000
 for try in 1 2 3; do
   maestro --device "$1" test -e APP="$app" --test-output-dir "$RUNNER_TEMP/maestro-out" ../e2e/iphone.yaml 2>&1 | tee "$log"
   code=${PIPESTATUS[0]}
