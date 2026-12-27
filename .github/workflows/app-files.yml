@@ -132,7 +132,7 @@ jobs:
           node scripts/example-server.mjs > "$RUNNER_TEMP/server.log" 2>&1 &
           phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name == "iPhone 17")][-1].udid')
           xcrun simctl bootstatus "$phone" -b
-          xcrun simctl status_bar "$phone" override --time 10:00 --batteryState charged --batteryLevel 100
+          xcrun simctl status_bar "$phone" override --time 2026-01-06T10:00:00.000Z --batteryState charged --batteryLevel 100
           xcrun simctl install "$phone" build/Build/Products/Release-iphonesimulator/hevy2garmin.app
           app=$(jq -r .expo.ios.bundleIdentifier app.json)
           mkdir pictures
