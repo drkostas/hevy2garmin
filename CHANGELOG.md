@@ -6,8 +6,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The licence is now the GNU Affero General Public License, version 3, because the gym planner contains parts of Liftosaur, which has it. Earlier versions stay under the MIT licence (`LICENSE-MIT`).
+
 ### Added
 
+- Engine (npm 0.26.0): the gym planner as `hevy2garmin/planner`. `makeRoutine(wishes, log, { now })` makes two to six workouts from a few wishes and the workouts of Hevy, or without any for somebody new. `today` gives the next workout with its weights and minutes, `replacements` and `replaceLift` change an exercise, and `legsLater` moves leg work away from a run. It is a subpath, so an app that only syncs never loads it. The code is [machobrace](https://github.com/drkostas/machobrace), and its built files are in the package.
+- Engine (npm 0.26.0): `HevyClient` writes routines. `createRoutine`, `updateRoutine` and `getExerciseTemplates` are new, and a failed write throws `HevyHttpError` with the status. A create is not repeated after a 5xx answer, because Hevy may have made the routine already.
 - The web app can stand on the home screen of a phone, where it opens like an app without the bars of the browser. It has a web app manifest and icons for Android and iPhone, which a phone can read without a sign-in. **Settings** and the README show the steps.
 - The web app keeps the exercises and sets of your workouts in your own database (table `hevy_workouts`), so its pages can show what you lifted without asking Hevy again. A sync keeps what it read from Hevy anyway. Kept are the title, the times, the routine it was started from, and each exercise with its sets, weights and repetitions. Notes, descriptions and photos are not kept. **Settings** says how many workouts are kept, reads the older ones from Hevy with **Read the older ones**, and removes all of them with **Delete them**, after which no new ones are kept until you turn it on again (#918).
 - With `H2G_DIRECT_GARMIN_LOGIN=true`, the server refuses every `fetch` to a Cloudflare Worker, whichever code makes it. At start-up it wraps the global `fetch` (`web/instrumentation.ts`, `web/lib/worker-block.ts`), so a request to `workers.dev` or any `*.workers.dev` host throws before it is sent, and so does a redirect to one. The log says the block is active. Every response the proxy handles carries `Content-Security-Policy: connect-src 'self'; form-action 'self'`, so a page's scripts can connect only to this server and its forms can post only to it. The header does not stop a link or another navigation. A test lists every `*.workers.dev` address in `web/` and in the compiled `garmin-auth` and `hevy2garmin` packages with the reason it stays unused under the flag, and fails on a new one. With the flag off nothing changes (#852).

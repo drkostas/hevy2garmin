@@ -148,7 +148,8 @@ Every module is also a subpath (`hevy2garmin/muscle-groups`, `hevy2garmin/match`
 
 | Export | What it does |
 | --- | --- |
-| `HevyClient` | Read the Hevy API (`getWorkoutCount`, `getWorkouts`, `getWorkout`, `getAllWorkouts`). |
+| `HevyClient` | Read the Hevy API (`getWorkoutCount`, `getWorkouts`, `getWorkout`, `getAllWorkouts`, `getAllRoutines`, `getExerciseTemplates`) and write routines (`createRoutine`, `updateRoutine`). |
+| `makeRoutine` / `today` / `replacements` / `replaceLift` / `legsLater` (from `hevy2garmin/planner`) | The gym planner: make two to six workouts from a few wishes, get the next one with its weights and minutes, change an exercise, and keep leg work away from a run. |
 | `hevyAuthorizeUrl` / `exchangeHevyCode` / `refreshHevyTokens` | Sign in with Hevy, for an app that other people connect to their own account. |
 | `memorySyncStore` | A sync store that lives only in memory, for one send without a database. |
 | `generateFit` | Build a FIT file (`Uint8Array`) from a Hevy workout, with optional HR. |
@@ -185,4 +186,4 @@ The FIT output is checked against the Python package with shared fixtures, so bo
 
 ## License
 
-MIT, same as the rest of the repository.
+GNU Affero General Public License, version 3, same as the rest of the repository. Versions up to 0.25.0 have the MIT licence. The gym planner has parts of [Liftosaur](https://github.com/astashov/liftosaur), and `dist/machobrace/NOTICE.md` names them.
