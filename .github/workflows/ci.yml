@@ -398,9 +398,10 @@ jobs:
       # they skip, so an unset URL fails here rather than passing silently (#709).
       # One file at a time: each creates the schema, and two concurrent CREATE
       # TABLE IF NOT EXISTS of one table can fail on a fresh database (#237).
+      # Every file named *.db.test.ts runs, so a new one cannot be left out.
       - name: The store's upserts against real Postgres
         working-directory: web
-        run: TEST_DATABASE_URL="${DATABASE_URL:?}" npx vitest run --no-file-parallelism lib/pending-store.db.test.ts lib/workout-photos.db.test.ts lib/workout-sets.db.test.ts lib/drawn-workouts.db.test.ts
+        run: TEST_DATABASE_URL="${DATABASE_URL:?}" npx vitest run --no-file-parallelism .db.test.ts
 
       # The pages in a real browser, against rows (#881). The smoke in check-web
       # has no database, so it cannot see a time or a filled table. After the
