@@ -1,9 +1,9 @@
 name: app-files
 
-# Makes the two files that people install, an APK for Android and an IPA for the iPhone, and tries the
-# iPhone app on a simulated iPhone. A pull request keeps the files for a week. Started by hand on main it
-# signs the Android file with the key of this app and puts both on a release, under the version in
-# universal/app.json.
+# Makes the two files that people install, an APK for Android and an IPA for the iPhone. It opens the APK on a
+# simulated Android phone and goes through the iPhone app on a simulated iPhone. A pull request keeps the
+# files for a week. Started by hand on main it signs the Android file with the key of this app and puts both
+# on a release, under the version in universal/app.json.
 on:
   pull_request:
     paths:
@@ -49,7 +49,9 @@ jobs:
       - run: npx expo prebuild --platform android --no-install
       - name: Build it for the processors of phones
         working-directory: universal/android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --console=plain -q
+        # Packed libraries halve the download. Android unpacks them when it installs the app, and then the app
+        # also starts on an Intel Chromebook, where React Native looks for them in the wrong folder of the file.
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -Pexpo.useLegacyPackaging=true --console=plain -q
       - name: Sign it with the key of this app
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         env:
@@ -70,6 +72,40 @@ jobs:
         with:
           name: android-file
           path: universal/hevy2garmin-*.apk
+          retention-days: 7
+
+  android-starts:
+    name: The Android file starts
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-file
+          path: universal/files
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          # This system image translates ARM programs, and the file has no others.
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          working-directory: universal
+          script: scripts/file-starts.sh files/hevy2garmin-*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-first-start
+          path: universal/pictures
           retention-days: 7
 
   iphone:
@@ -130,9 +166,7 @@ jobs:
       - name: Go through the app
         run: |
           node scripts/example-server.mjs > "$RUNNER_TEMP/server.log" 2>&1 &
-          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name == "iPhone 17")][-1].udid')
-          xcrun simctl bootstatus "$phone" -b
-          xcrun simctl status_bar "$phone" override --time 2026-01-06T10:00:00.000Z --batteryState charged --batteryLevel 100
+          phone=$(scripts/simulated-iphone.sh)
           xcrun simctl install "$phone" build/Build/Products/Release-iphonesimulator/hevy2garmin.app
           app=$(jq -r .expo.ios.bundleIdentifier app.json)
           mkdir pictures
@@ -152,7 +186,7 @@ jobs:
 
   release:
     name: Both files on a release
-    needs: [android, iphone, iphone-pictures]
+    needs: [android-starts, iphone, iphone-pictures]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

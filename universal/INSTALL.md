@@ -20,13 +20,22 @@ It opens like an app, without the bars of the browser, and every button of the w
 
 1. Open your hevy2garmin.
 2. Touch the menu with the three dots.
-3. Touch **Install** or **Install and create shortcut**.
+3. Touch **Add to Home screen**, then **Install**. In some versions of Chrome the menu itself says
+   **Install**.
+4. Touch **Install** once more.
+5. Some phones ask where the icon goes. Touch **Add to home screen**.
+
+![The five steps in Chrome on Android](../docs/screenshots/home-screen-android.png)
 
 **On an iPhone, in Safari**
 
 1. Open your hevy2garmin.
-2. Touch **Share**.
-3. Touch **Add to Home Screen**, then **Add**.
+2. Touch the three dots beside the address, then **Share**. On an older iPhone, **Share** is in the bar itself.
+3. Touch **More** in the lower row, then **Add to Home Screen**. On an older iPhone it is further down in the
+   list.
+4. Touch **Add**.
+
+![The five steps in Safari on an iPhone](../docs/screenshots/home-screen-iphone.png)
 
 ## The file for Android
 
@@ -36,6 +45,8 @@ It opens like an app, without the bars of the browser, and every button of the w
    Touch **Settings** and switch on **Allow from this source**. You can switch it off again afterwards.
 3. Touch **Install**, then **Open**.
 4. Type the address of your hevy2garmin and its password, and touch **Sign in**.
+
+![The five steps from the downloaded file to the app](../docs/screenshots/install-android.png)
 
 **New versions.** Install the new file over the old one. You stay signed in.
 [Obtainium](https://github.com/ImranR98/Obtainium) can do it for you. Add

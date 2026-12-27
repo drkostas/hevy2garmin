@@ -13,8 +13,8 @@ const SHARE = <Sign d="M12 15V3m-4 4l4-4 4 4M8 10H5.500v11h13V10H16" />;
 const ADD = <Sign d="M4 4h16v16H4zM12 8.500v7M8.500 12h7" />;
 
 const PHONES = [
-  { name: "Android, in Chrome", steps: [{ sign: MENU, text: "Open this website and touch the menu with the three dots." }, { sign: ADD, text: "Touch Install, or Install and create shortcut." }] },
-  { name: "iPhone, in Safari", steps: [{ sign: SHARE, text: "Open this website and touch Share. It can stand behind the button with the three dots." }, { sign: ADD, text: "Touch Add to Home Screen, then Add." }] },
+  { name: "Android, in Chrome", steps: [{ sign: MENU, text: "Open this website and touch the menu with the three dots." }, { sign: ADD, text: "Touch Add to Home screen, then Install. In some versions of Chrome the menu itself says Install." }] },
+  { name: "iPhone, in Safari", steps: [{ sign: SHARE, text: "Open this website, touch the button with the three dots, then Share. On an older iPhone, Share is in the bar itself." }, { sign: ADD, text: "Touch More in the lower row, then Add to Home Screen, then Add. On an older iPhone you find it further down in the list." }] },
 ];
 
 /** How somebody puts this website on the home screen. Where it was opened from there, nobody needs it. */

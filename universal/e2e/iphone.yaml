@@ -14,7 +14,8 @@ appId: ${APP}
     text: "Your password"
     index: 1
 - inputText: "wrong"
-- takeScreenshot: 2-with-the-keyboard
+# iOS leaves a password and its keyboard out of every picture.
+- takeScreenshot: 2-with-an-address
 - pressKey: Enter
 - extendedWaitUntil:
     visible: "This is not the password of your hevy2garmin."
