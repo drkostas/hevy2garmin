@@ -1,5 +1,5 @@
 /** An invented gym plan with an invented log for the public demo. The page counts it like a real one. */
-import type { HevyWorkout, Lift } from "hevy2garmin/planner";
+import { replacements, type HevyWorkout, type Lift } from "hevy2garmin/planner";
 import { agoIso } from "./demo-data";
 import { viewOf, type PlanView, type Questions } from "./gym-plan";
 import type { Plan } from "./hevy-next";
@@ -32,5 +32,8 @@ export function demoPlan(options: { minutes?: number; workout?: number } = {}): 
   const workouts = log(), run = agoIso(0, 9);
   return viewOf(routine(agoIso(40)), { log: workouts, at: agoIso(0, 1), problem: null }, [{ sport: "running", start: run, end: new Date(Date.parse(run) + 42 * 60_000).toISOString() }], { on: true, routines: Object.fromEntries(["Upper body", "Legs"].flatMap((g) => [30, 45, 60].map((m) => [`${g} ${m} min`, { id: `${g}${m}` }]))) }, "kg", options);
 }
+
+/** What "Replace" offers in the demo. Taking one is refused there, like every other change. */
+export const demoReplacements = (workout: number, from: string): Lift[] => (WORKOUTS[workout] ? replacements(routine(agoIso(40)), log(), workout, from) : []);
 
 export const demoQuestions = (): Questions => ({ unit: "kg", wishes, exercises: WORKOUTS.flatMap((w) => w.lifts.map(([l]) => l.title)), draft: null, hasPlan: true, problem: null });

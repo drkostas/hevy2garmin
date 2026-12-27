@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { GET } from "@/app/api/plan/replacements/route";
 import { demoPlan, demoQuestions } from "./demo-plan";
 
 it("shows a whole plan without a database, with legs that wait for a run", () => {
@@ -12,4 +13,16 @@ it("shows a whole plan without a database, with legs that wait for a run", () =>
   expect(v.hevy!.ready).toHaveLength(6);
   expect(demoPlan({ workout: 1, minutes: 30 }).today.name).toMatch(/^Legs/);
   expect(demoQuestions().exercises).toContain("Squat (Barbell)");
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+it("offers other exercises in the demo, where no database is", async () => {
+  vi.stubEnv("DEMO_MODE", "true");
+  vi.stubEnv("DATABASE_URL", "");
+  const v = demoPlan(), ask = async (q: string) => (await GET(new Request(`http://x/api/plan/replacements?${q}`))).json();
+  const got = await ask(`workout=2&from=${encodeURIComponent(v.today.lifts[0]!.name)}`);
+  expect(got.ok).toBe(true);
+  expect(got.replacements.length).toBeGreaterThan(1);
+  expect(await ask("workout=9&from=Squat")).toEqual({ ok: true, replacements: [] });
 });
