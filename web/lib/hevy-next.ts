@@ -7,15 +7,19 @@
  */
 import { createHash } from "node:crypto";
 import { HevyHttpError, type HevyClient } from "hevy2garmin";
-import type { Routine, Today } from "hevy2garmin/planner";
+import type { Routine, Today, Wishes } from "hevy2garmin/planner";
+import { weightText, type WeightUnit } from "./weight-units";
 
-/** The minutes that a routine is made for. The one in the middle is the usual day. */
-export const LENGTHS = [30, 45, 60] as const;
-export const USUAL = LENGTHS[1];
+/** The minutes of a usual workout in a plan that does not say it. */
+const USUAL = 45;
+export const usualOf = (plan: Plan): number => plan.wishes?.minutes ?? USUAL;
+/** The lengths of the routines, a short one, the usual one and a long one. */
+export const lengthsOf = (plan: Plan): number[] => { const m = usualOf(plan); return [m === 30 ? 20 : m - 15, m, m + 15]; };
 /** The kind of a plan that names no kinds. Hevy's own Trainer has a section called Next Workout, so this name stays away from it. */
 const ONE_KIND = "My gym plan";
 
-export type Plan = Routine;
+/** The routine, with the answers that it was made from. A plan without them was not made on the page. */
+export type Plan = Routine & { wishes?: Wishes };
 
 export interface Slot { title: string; workout: number; minutes: number }
 
@@ -47,11 +51,11 @@ export function slotsOf(plan: Plan, p: { next: number; last: (string | null)[] }
     const kind = w.group ?? ONE_KIND, best = oldest.get(kind);
     if (best === undefined || (p.last[i] ?? "") < (p.last[best] ?? "")) oldest.set(kind, i);
   }
-  return [...oldest].flatMap(([kind, workout]) => LENGTHS.map((minutes) => ({ title: `${kind} ${minutes} min`, workout, minutes })));
+  return [...oldest].flatMap(([kind, workout]) => lengthsOf(plan).map((minutes) => ({ title: `${kind} ${minutes} min`, workout, minutes })));
 }
 
 /** The workout in Hevy's shape. `wait` is a sentence for heavy leg work shortly after a run. Throws when Hevy's id of an exercise is not known, because a routine with a missing exercise looks complete. */
-export function toHevy(title: string, day: Today, ids: ReadonlyMap<string, string>, wait: string | null = null) {
+export function toHevy(title: string, day: Today, ids: ReadonlyMap<string, string>, wait: string | null = null, unit: WeightUnit = "kg") {
   const easy = !!day.lighter && !day.lighter.skipped;
   return {
     routine: {
@@ -60,7 +64,7 @@ export function toHevy(title: string, day: Today, ids: ReadonlyMap<string, strin
       exercises: day.lifts.map((l) => {
         const id = ids.get(l.title);
         if (!id) throw new Error(`Hevy has no exercise ${l.title}.`);
-        const note = l.kg === undefined ? "Choose a weight for these repetitions." : easy ? `Lighter week. Stop at ${l.reps[0]}, also when you can do more.` : l.next ? `Take the next weight above ${l.kg} kg.` : l.change === "up" ? "More weight than last time." : l.until ? `Do ${l.until} or more in each set, then the weight goes up.` : null;
+        const note = l.kg === undefined ? "Choose a weight for these repetitions." : easy ? `Lighter week. Stop at ${l.reps[0]}, also when you can do more.` : l.next ? `Take the next weight above ${weightText(l.kg, unit)}.` : l.change === "up" ? "More weight than last time." : l.until ? `Do ${l.until} or more in each set, then the weight goes up.` : null;
         return {
           exercise_template_id: id, superset_id: null, rest_seconds: l.rest, notes: note,
           sets: [

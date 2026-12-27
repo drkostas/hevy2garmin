@@ -10,6 +10,8 @@ import { SCREENS, errorsOf, faintWords, tooWide } from "../look";
  */
 const PAGES = [
   { name: "start", path: "/dashboard" },
+  { name: "plan", path: "/plan" },
+  { name: "plan-questions", path: "/plan/new" },
   { name: "workouts", path: "/workouts" },
   { name: "routines", path: "/routines" },
   { name: "exercises", path: "/mappings" },

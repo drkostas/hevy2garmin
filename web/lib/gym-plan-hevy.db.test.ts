@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import postgres from "postgres";
 import { HevyClient, HevyHttpError } from "hevy2garmin";
-import { loadPlan, pushNext, restoreNext, saveLighter } from "./gym-plan";
+import { loadPlan, loadQuestions, makeDraft, pushNext, restoreNext, saveLighter, setNext, takeDraft } from "./gym-plan";
 import type { Sql } from "./pending-store";
 import { SCHEMA_STATEMENTS } from "./schema";
 import { keepWorkouts } from "./workout-sets";
@@ -12,7 +12,7 @@ const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("./db", () => ({ getDb: () => held.db }));
 vi.mock("./hevy-sync", () => ({ resolveHevyKey: async () => "invented-key" }));
 const sports = vi.hoisted(() => ({ now: [] as { sport: string; start: string; end: string }[] | null }));
-vi.mock("./sport-sessions", async (real) => ({ ...(await real<object>()), recentSessions: async () => sports.now }));
+vi.mock("./garmin-sports", () => ({ garminSessions: async () => sports.now }));
 
 const lift = (name: string, title: string) => ({ name, title, sets: 3, reps: [8, 12], rest: 90, warmup: [] });
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
@@ -57,7 +57,41 @@ describe.skipIf(!url)("the routines in Hevy", () => {
     expect([holds("Upper 45 min"), holds("Legs 45 min")]).toEqual(["Push", "Squat day"]);
     await pushNext();
     expect(writes).toBe(6);
-    expect((await loadPlan())!.hevy).toEqual({ ready: TITLES, gone: [], failed: false });
+    expect((await loadPlan())!.hevy).toEqual({ ready: TITLES, gone: [], old: [], failed: false });
+  });
+
+  it("changes nothing before the user takes a new plan, and names the routines of the last one until they are deleted", async () => {
+    await pushNext();
+    const answers = { workouts: 2, minutes: 60, never: ["Squat (Barbell)"] };
+    expect(await makeDraft({ workouts: 9, minutes: 60 })).toBe("A routine has 2 to 6 workouts.");
+    expect(await makeDraft(answers)).toBeNull();
+    expect((await loadPlan())!.today.name).toBe("Push");
+    const q = await loadQuestions();
+    expect([q.hasPlan, q.wishes, q.draft!.workouts.length]).toEqual([true, answers, 2]);
+    expect(JSON.stringify(q.draft!.workouts)).not.toContain("Squat (Barbell)");
+
+    await put("hevy_exercises", Object.fromEntries([...new Set(q.draft!.workouts.flatMap((w) => w.lifts.map((l) => l.title)))].map((t) => [t, `id of ${t}`])));
+    let kept: string[] | null = null; // the ids that Hevy still has, when the user deleted some
+    vi.spyOn(HevyClient.prototype, "getAllRoutines").mockImplementation(async () => (kept ?? [...inHevy.keys()]).map((id) => ({ id })) as never);
+    expect(await takeDraft()).toBe(true);
+    const v = (await loadPlan())!;
+    expect(v.today.name).toBe(q.draft!.workouts[0]!.name);
+    expect([v.lengths, v.hevy!.ready.length % 3, v.hevy!.old.toSorted()]).toEqual([[45, 60, 75], 0, TITLES.toSorted()]);
+    expect(await takeDraft()).toBe(false);
+
+    kept = [...inHevy].filter(([, r]) => !TITLES.includes(r.title)).map(([id]) => id);
+    await pushNext();
+    expect((await loadPlan())!.hevy!.old).toEqual([]);
+  }, 120_000);
+
+  it("writes nothing to Hevy until the user switches it on", async () => {
+    await db`DELETE FROM app_cache WHERE key = 'gym_hevy'`;
+    await pushNext();
+    expect([writes, (await loadPlan())!.hevy]).toEqual([0, null]);
+    expect(await setNext(true)).toBe(true);
+    expect([writes, (await loadPlan())!.hevy!.ready]).toEqual([6, TITLES]);
+    await setNext(false);
+    expect([writes, (await loadPlan())!.hevy]).toEqual([6, null]);
   });
 
   it("gives the other upper workout after an upper one, and leaves the legs alone", async () => {

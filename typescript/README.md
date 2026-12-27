@@ -185,4 +185,4 @@ The FIT output is checked against the Python package with shared fixtures, so bo
 
 ## License
 
-MIT, same as the rest of the repository.
+GNU Affero General Public License, version 3, same as the rest of the repository. Versions up to 0.25.0 have the MIT licence. The gym planner has parts of [Liftosaur](https://github.com/astashov/liftosaur), and `dist/machobrace/NOTICE.md` names them.

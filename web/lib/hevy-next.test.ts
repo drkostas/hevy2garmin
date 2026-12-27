@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { HevyHttpError } from "hevy2garmin";
 import type { Today } from "hevy2garmin/planner";
-import { sendSlot, slotsOf, toHevy, type Plan, type SlotState } from "./hevy-next";
+import { lengthsOf, sendSlot, slotsOf, toHevy, type Plan, type SlotState } from "./hevy-next";
 
 const lift = (o: Partial<Today["lifts"][number]> = {}) => ({ name: "Bench", title: "Bench Press (Barbell)", sets: 2, reps: [8, 12] as [number, number], rest: 120, warmup: [], kg: 50, next: false, change: "up" as const, warmupSets: [{ kg: 30, reps: 8 }], ...o });
 const day = (...lifts: ReturnType<typeof lift>[]): Today => ({ workout: 0, name: "Invented", minutes: 44, planned: 44, leftOut: [], lifts });
@@ -19,6 +19,12 @@ it("writes no weight that it does not know", () => {
   const [above, open] = toHevy("Legs 45 min", day(lift({ next: true }), lift({ kg: undefined, change: undefined, warmupSets: [] })), ids).routine.exercises;
   expect([above!.sets[1]!.weight_kg, above!.notes, open!.sets[0]!.weight_kg]).toEqual([null, "Take the next weight above 50 kg.", null]);
   expect(() => toHevy("Legs 45 min", day(lift({ title: "Unknown" })), ids)).toThrow("Unknown");
+});
+
+it("writes the notes in the unit of the user, and the lengths around the usual minutes", () => {
+  expect(toHevy("Legs 45 min", day(lift({ next: true, kg: 45.359237 })), ids, null, "lb").routine.exercises[0]!.notes).toBe("Take the next weight above 100 lb.");
+  const plan = (minutes?: number) => ({ workouts: [], ...(minutes ? { wishes: { workouts: 3, minutes } } : {}) }) as unknown as Plan;
+  expect([lengthsOf(plan()), lengthsOf(plan(30)), lengthsOf(plan(75))]).toEqual([[30, 45, 60], [20, 30, 45], [60, 75, 90]]);
 });
 
 it("says how many repetitions bring the next weight, when its step is big", () => {
