@@ -132,7 +132,7 @@ async function saveMergeFailures(count: number, sql: Sql): Promise<void> {
  *
  * Nothing on this path ever wrote to it, so the panel said "No sync runs
  * recorded yet" while syncs were plainly happening, and a user read that as
- * proof his setup was broken (#565). Mirrors `record_sync_log` in
+ * proof the setup was broken (#565). Mirrors `record_sync_log` in
  * `syncstate.py`, including the column defaults.
  */
 async function recordSyncLog(entry: SyncLogEntry, sql: Sql): Promise<void> {

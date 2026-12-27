@@ -1,5 +1,7 @@
 import { after, connection } from "next/server";
 import { IntentLink } from "@/components/intent-link";
+import { OneWorkout, Value } from "@/components/look/pictures";
+import { Nothing, Part, Scene } from "@/components/look/scene";
 import { PlanLighter } from "@/components/plan-lighter";
 import { PlanReplace } from "@/components/plan-replace";
 import { PlanRestore } from "@/components/plan-restore";
@@ -8,6 +10,7 @@ import { demoMode } from "@/lib/demo";
 import { loadDisplayZone } from "@/lib/display-time";
 import { loadPlan, pushNext, type PlanView } from "@/lib/gym-plan";
 import { LENGTHS, USUAL } from "@/lib/hevy-next";
+import type { DrawnSet } from "@/lib/look/mountains";
 
 type Lift = PlanView["today"]["lifts"][number];
 
@@ -20,40 +23,40 @@ const href = (workout: number | undefined, minutes: number | undefined) => {
   return q ? `/plan?${q}` : "/plan";
 };
 
-/** "66 kg × 12, 12, 11" when the weight stays the same, and otherwise each set with its weight. */
-const sets = (all: { kg: number; reps: number }[]) => (new Set(all.map((s) => s.kg)).size === 1 ? `${kg(all[0]!.kg)} × ${all.map((s) => s.reps).join(", ")}` : all.map((s) => `${kg(s.kg)} × ${s.reps}`).join(", "));
+/** "66 kg × 12, 12, 11" when the weight stays the same, and otherwise each set with its weight. A line never ends inside one. */
+const sets = (all: { kg: number; reps: number }[]) => {
+  const same = new Set(all.map((s) => s.kg)).size === 1;
+  const words = same ? [`${kg(all[0]!.kg)} × ${all.map((s) => s.reps).join(", ")}`] : all.map((s) => `${kg(s.kg)} × ${s.reps}`);
+  return words.map((w) => w.replaceAll(" ", "\u00a0")).join(", ");
+};
 
-function LiftCard({ lift, workout, day }: { lift: Lift; workout: number; day: (d: string) => string }) {
+/** The sets as mountains. A set without a weight of its own takes its repetitions. */
+const drawn = (lifts: Lift[]): DrawnSet[] => lifts.flatMap((l, e) => Array.from({ length: l.sets }, () => ({ e, kg: l.kg ?? null, reps: l.reps[1], secs: null })));
+
+function LiftRow({ lift, workout, day }: { lift: Lift; workout: number; day: (d: string) => string }) {
   return (
-    <li className="rounded-xl border border-border bg-surface-elevated p-4">
-      <div className="flex items-start justify-between gap-4">
-        <h2 className="text-base font-semibold text-text">{lift.title}</h2>
-        <div className="shrink-0 text-right">
-          <div className="text-xl font-bold tabular-nums text-text">{lift.kg === undefined ? "Your choice" : lift.next ? `Above ${kg(lift.kg)}` : kg(lift.kg)}</div>
-          {lift.change && <div className={`text-xs ${lift.change === "up" ? "text-teal" : "text-text-muted"}`}>{lift.change === "up" ? "▲ " : ""}{CHANGE[lift.change]}</div>}
-        </div>
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-8 gap-y-3 py-5">
+      <div className="min-w-0">
+        <h3 className="text-[19px] leading-snug">{lift.title}</h3>
+        <p className="mt-1">{lift.sets} {lift.sets === 1 ? "set" : "sets"} of {lift.reps[0]}{lift.reps[1] > lift.reps[0] && ` to ${lift.reps[1]}`}, rest {lift.rest} s</p>
+        {lift.until && <p className="font-[650]">{lift.until} or more in each set, then more weight</p>}
+        {lift.warmupSets.length > 0 && <p className="text-soft">Warm-up {sets(lift.warmupSets)}</p>}
+        {lift.last && <p className="text-soft">{day(lift.last.date)} you did {sets(lift.last.sets)}</p>}
       </div>
-      <p className="mt-1 text-sm text-text-secondary">{lift.sets} {lift.sets === 1 ? "set" : "sets"} of {lift.reps[0]}{lift.reps[1] > lift.reps[0] && ` to ${lift.reps[1]}`}, rest {lift.rest} s</p>
-      {lift.until && <p className="mt-1 text-sm text-teal">{lift.until} or more in each set, then more weight</p>}
-      {lift.warmupSets.length > 0 && <p className="mt-1 text-sm text-text-muted">Warm-up {sets(lift.warmupSets)}</p>}
-      {lift.last && <p className="mt-1 text-sm text-text-muted">{day(lift.last.date)} you did {sets(lift.last.sets)}</p>}
+      <div className="flex flex-col items-end text-right">
+        <span className={lift.kg === undefined ? "font-[650]" : "big text-[28px]"}>{lift.kg === undefined ? "Your choice" : <>{lift.next && <span className="block text-[16px] font-[450] tracking-normal">Above</span>}<Value text={kg(lift.kg)} /></>}</span>
+        {lift.change && <span className={`mt-1 max-w-[12ch] text-balance text-[15px] leading-snug ${lift.change === "up" ? "font-[650] text-hot" : "text-soft"}`}>{CHANGE[lift.change]}</span>}
+      </div>
       <PlanReplace key={lift.name} workout={workout} name={lift.name} title={lift.title} />
     </li>
   );
 }
 
 function Notice({ children }: { children: React.ReactNode }) {
-  return <div className="mb-4 rounded-lg border border-warm/40 bg-warm/10 p-4 text-sm text-warm">{children}</div>;
+  return <p className="max-w-[66ch] text-hot">{children}</p>;
 }
 
-function NoPlan() {
-  return (
-    <main className="mx-auto max-w-2xl px-4 py-8 md:px-6">
-      <h1 className="text-2xl font-bold text-text">Plan</h1>
-      <div className="mt-6 rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-secondary">There is no gym plan yet.</div>
-    </main>
-  );
-}
+const NoPlan = () => <Scene title="Plan"><div className="edge pt-10"><Nothing>There is no gym plan yet.</Nothing></div></Scene>;
 
 const whole = (x: string | string[] | undefined, low: number, high: number) => { const n = Number(x); return typeof x === "string" && Number.isInteger(n) && n >= low && n <= high ? n : undefined; };
 
@@ -66,52 +69,60 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   after(pushNext); // a workout that was logged since the last time changes the routines in Hevy
   const { today } = view, isNext = today.workout === view.next;
   const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: zone });
-  const chip = (active: boolean) => `inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors ${active ? "border-teal bg-teal/15 text-teal" : "border-border text-text-secondary hover:bg-surface-hover"}`;
+  const all = drawn(today.lifts), heaviest = Math.max(0, ...all.map((x) => x.kg ?? 0));
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8 md:px-6">
-      <header className="mb-4">
-        <p className="text-sm text-text-muted">{isNext ? "Your next workout" : "Another workout of your plan"}</p>
-        <h1 className="text-2xl font-bold text-text">{today.name}</h1>
-        <p className="mt-1 text-sm text-text-secondary">About {today.minutes} minutes with the warm-up and the rests</p>
-      </header>
+    <Scene
+      title={today.name}
+      under={`${isNext ? "Your next workout" : "Another workout of your plan"}, about ${today.minutes} minutes with the warm-up and the rests.`}
+      action={
+        <nav aria-label="Minutes" className="flex flex-wrap gap-2.5">
+          {LENGTHS.map((m) => <IntentLink key={m} href={href(asked, m === USUAL ? undefined : m)} aria-current={view.minutes === m ? "true" : undefined} className={`${view.minutes === m ? "btn" : "ghost"} small`}>{m} min</IntentLink>)}
+        </nav>
+      }
+      picture={<OneWorkout sets={all} state="next" value={heaviest ? kg(heaviest) : null} label={`${all.length} sets as mountains, from the first to the last.${heaviest ? ` The highest is ${kg(heaviest)}.` : ""}`} />}
+    >
+      <div className="mx-[4.2%] grid pt-5 max-lg:hidden" style={{ gridTemplateColumns: today.lifts.map((l) => `${l.sets}fr`).join(" ") }} aria-hidden="true">
+        {today.lifts.map((l) => <span key={l.name} className="line-clamp-2 px-2 text-center leading-snug">{l.title.replace(/\s*\([^)]*\)\s*$/, "")}</span>)}
+      </div>
 
-      {view.problem && <Notice>{PROBLEM[view.problem]}, so {view.logAt ? `the weights come from what it had on ${date.format(new Date(view.logAt))}` : "there are no weights yet"}.</Notice>}
+      <div className="edge flex flex-col gap-5 pt-8 empty:hidden md:pt-12">
+        {view.problem && <Notice>{PROBLEM[view.problem]}, so {view.logAt ? `the weights come from what it had on ${date.format(new Date(view.logAt))}` : "there are no weights yet"}.</Notice>}
+        {view.hevy?.failed && <Notice>Hevy did not take the newest weights yet. The page tries again by itself.</Notice>}
+        {view.hevy && view.hevy.gone.length > 0 && <Notice>You deleted {view.hevy.gone.join(", ")} in Hevy, so that stays deleted. <PlanRestore /></Notice>}
+        {today.leftOut.length > 0 && <Notice>Not enough time for {today.leftOut.join(" and ")}. Your plan stays as it is.</Notice>}
+        {today.lighter && (
+          <div className="max-w-[66ch]">
+            <h2 className="part text-hot">{today.lighter.skipped ? "You train as usual this week" : `Lighter week until ${date.format(new Date(today.lighter.last))}`}</h2>
+            <p className="mt-2">You trained five weeks without a break.{today.lighter.skipped ? " " : " Your weights stay the same, with about half of the sets. Stop at the number shown, also when you can do more. "}<PlanLighter from={today.lighter.from} take={today.lighter.skipped} /></p>
+          </div>
+        )}
+        {view.hevy && view.hevy.ready.length > 0 && (
+          <div>
+            <h2 className="part">Pick one in Hevy and start</h2>
+            <ul className="mt-2 flex flex-wrap gap-x-8 gap-y-1">{view.hevy.ready.map((t) => <li key={t} className="whitespace-nowrap">{t}</li>)}</ul>
+          </div>
+        )}
+      </div>
 
-      {view.hevy && view.hevy.ready.length > 0 && <p className="mb-4 text-sm text-text-secondary">Pick one in Hevy and start: {view.hevy.ready.map((t, i) => <span key={t}>{i > 0 && ", "}<strong className="whitespace-nowrap text-text">{t}</strong></span>)}.</p>}
-      {view.hevy?.failed && <Notice>Hevy did not take the newest weights yet. The page tries again by itself.</Notice>}
-      {view.hevy && view.hevy.gone.length > 0 && <Notice>You deleted {view.hevy.gone.join(", ")} in Hevy, so that stays deleted. <PlanRestore /></Notice>}
+      <Part title="Exercises">
+        <ol className="rows max-w-[860px]">
+          {today.lifts.map((l) => <LiftRow key={l.name} lift={l} workout={today.workout} day={(d) => `On ${date.format(new Date(`${d}T12:00:00Z`))}`} />)}
+        </ol>
+      </Part>
 
-      {today.lighter && (
-        <div className="mb-4 rounded-lg border border-teal/40 bg-teal/10 p-4 text-sm text-text-secondary">
-          <p className="font-semibold text-text">{today.lighter.skipped ? "You train as usual this week" : `Lighter week until ${date.format(new Date(today.lighter.last))}`}</p>
-          <p className="mt-1">You trained five weeks without a break.{today.lighter.skipped ? " " : " Your weights stay the same, with about half of the sets. Stop at the number shown, also when you can do more. "}<PlanLighter from={today.lighter.from} take={today.lighter.skipped} /></p>
-        </div>
-      )}
-
-      <nav aria-label="Minutes" className="mb-4 flex flex-wrap gap-2">
-        {LENGTHS.map((m) => <IntentLink key={m} href={href(asked, m === USUAL ? undefined : m)} className={chip(view.minutes === m)}>{m} min</IntentLink>)}
-      </nav>
-      {today.leftOut.length > 0 && <Notice>Not enough time for {today.leftOut.join(" and ")}. Your plan stays as it is.</Notice>}
-
-      <ol className="space-y-3">
-        {today.lifts.map((l) => <LiftCard key={l.name} lift={l} workout={today.workout} day={(d) => `On ${date.format(new Date(`${d}T12:00:00Z`))}`} />)}
-      </ol>
-
-      <section className="mt-8">
-        <h2 className="text-lg font-semibold text-text">All workouts</h2>
-        <p className="mb-3 mt-1 text-sm text-text-secondary">You do the next one whenever you go. There are no fixed days.</p>
-        <ol className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-elevated">
+      <Part title="All workouts" under="You do the next one whenever you go. There are no fixed days.">
+        <ol className="rows max-w-[860px] pb-14">
           {view.row.map((w, i) => (
             <li key={w.name}>
-              <IntentLink href={href(i === view.next ? undefined : i, undefined)} className={`flex min-h-12 items-center justify-between gap-4 px-4 py-2 text-sm hover:bg-surface-hover ${i === today.workout ? "font-semibold text-text" : "text-text-secondary"}`}>
-                <span>{i + 1}. {w.name}</span>
-                <span className="shrink-0 text-xs font-normal text-text-muted">{i === view.next ? "Next" : w.last ? date.format(new Date(w.last)) : "Not done yet"}</span>
+              <IntentLink href={href(i === view.next ? undefined : i, undefined)} aria-current={i === today.workout ? "true" : undefined} className={`flex min-h-12 items-center justify-between gap-6 py-3 hover:underline hover:underline-offset-4 ${i === today.workout ? "font-[750]" : ""}`}>
+                <span>{w.name}</span>
+                <span className={`shrink-0 ${i === view.next ? "font-[650] text-hot" : "font-[450] text-soft"}`}>{i === view.next ? "Next" : w.last ? date.format(new Date(w.last)) : "Not done yet"}</span>
               </IntentLink>
             </li>
           ))}
         </ol>
-      </section>
-    </main>
+      </Part>
+    </Scene>
   );
 }

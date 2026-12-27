@@ -10,23 +10,17 @@ export function VersionFooterView({
   version: VersionInfo | null;
 }) {
   const commit = version?.short || version?.commit?.slice(0, 7);
-  const ref = version?.ref;
-  const label = [commit, ref].filter(Boolean).join(" · ") || "unknown";
+  const label = [commit, version?.ref].filter(Boolean).join(", ") || "unknown";
 
   return (
-    <footer className="mt-8 border-t border-border pt-4 text-center text-xs text-text-muted">
-      <p className="mb-2">
-        <a
-          href="https://github.com/drkostas/soma"
-          className="inline-block rounded bg-teal/20 px-2 py-0.5 font-medium text-teal"
-        >
+    <footer className="edge flex flex-wrap items-baseline justify-between gap-x-10 gap-y-3 pt-16 pb-8 text-[15px] text-soft">
+      <p>
+        <a href="https://github.com/drkostas/soma" className="font-[650] text-on underline underline-offset-4">
           part of soma
-        </a>{" "}
-        <span className="mt-1.5 block sm:mt-0 sm:inline">
-          a self-hosted dashboard for Garmin, Hevy and Strava data
-        </span>
+        </a>
+        <span className="ml-2">a self-hosted dashboard for Garmin, Hevy and Strava data</span>
       </p>
-      Version: {label}
+      <p>Version: {label}</p>
     </footer>
   );
 }

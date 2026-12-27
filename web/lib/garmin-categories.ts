@@ -61,3 +61,11 @@ export const CATEGORY_OPTIONS: { id: number; name: string }[] = Object.entries(
 export function categoryName(id: number): string {
   return CATEGORY_NAMES[String(id)] ?? `Category ${id}`;
 }
+
+/** FIT writes 65535 where no single exercise of the group is meant. */
+const NO_NUMBER = 65535;
+
+/** An exercise as Garmin knows it, "Curl, number 3", or only the group when it has no number. */
+export function garminExercise(category: number, subcategory: number): string {
+  return subcategory && subcategory !== NO_NUMBER ? `${categoryName(category)}, number ${subcategory}` : categoryName(category);
+}

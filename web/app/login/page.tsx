@@ -2,6 +2,8 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { CableCar } from "@/components/look/pictures";
+import { Scene } from "@/components/look/scene";
 import { withBasePath } from "@/lib/base-path";
 
 function LoginForm() {
@@ -52,34 +54,22 @@ function LoginForm() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-6">
-      <h1 className="mb-1 text-2xl font-bold text-text">hevy2garmin</h1>
-      <p className="mb-6 text-sm text-text-secondary">Enter your dashboard password.</p>
-      <form onSubmit={onSubmit} className="flex flex-col gap-3">
-        <input
-          type="password"
-          data-testid="login-password"
-          autoFocus
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Password"
-          className="rounded-lg border border-border bg-surface px-4 py-3 text-text outline-none focus:border-teal"
-        />
+    <Scene title="hevy2garmin" under="Your workouts travel from Hevy to Garmin" picture={<CableCar hevy garmin />}>
+      <form onSubmit={onSubmit} className="mx-auto w-full space-y-4 px-6 pt-10 md:max-w-[380px] md:px-0 md:pt-12">
+        <label className="block">
+          <span className="mb-1.5 block">Your password</span>
+          <input type="password" autoComplete="current-password" data-testid="login-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} className="field" />
+        </label>
         {error && (
-          <p className="text-sm text-danger" role="alert">
+          <p role="alert" className="font-[650] text-alarm">
             {error}
           </p>
         )}
-        <button
-          type="submit"
-          data-testid="login-submit"
-          disabled={loading || password.length === 0}
-          className="rounded-lg bg-teal px-4 py-3 font-medium text-black transition-opacity disabled:opacity-50"
-        >
-          {loading ? "Signing in…" : "Sign in"}
+        <button type="submit" data-testid="login-submit" disabled={loading || password.length === 0} className="btn w-full">
+          {loading ? "Signing in" : "Sign in"}
         </button>
       </form>
-    </main>
+    </Scene>
   );
 }
 

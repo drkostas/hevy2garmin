@@ -16,9 +16,9 @@ import { DB_PASSWORD, DB_URL, PICTURES } from "./shared";
  *   the zone saved in the profile, Pacific/Kiritimati    Dec 24, 05:30 AM
  *
  * With no zone saved a page shows the server's time, as it always did. With a
- * zone saved, each of the five pages shows the saved zone's time in every place
- * it shows that sync (#882). The counts are exact, so a place that still uses
- * the server's zone leaves its page one short.
+ * zone saved, each page shows the saved zone's time in every place it shows that
+ * sync (#882). The counts are exact, so a place that still uses the server's zone
+ * leaves its page one short.
  *
  * At phone width the sync log stays inside its box and no date takes more than
  * two lines (#883).
@@ -38,16 +38,19 @@ import { DB_PASSWORD, DB_URL, PICTURES } from "./shared";
 const SYNC = "2026-12-23T15:30:00Z";
 const SAVED_ZONE = "Pacific/Kiritimati";
 
-/** The seeded sync as each zone shows it, with the year (History, Routines, Settings) and without. */
-const SERVER = { short: "Dec 23, 03:30 PM", full: "Dec 23, 2026, 03:30 PM", day: "Dec 23, 2026" };
+/** The seeded sync as each zone shows it, with the year, without it, and as the weekday and the day alone. */
+const SERVER = { short: "Dec 23, 03:30 PM", full: "Dec 23, 2026, 03:30 PM", day: "Dec 23, 2026", week: "Wed 23 Dec" };
 const BROWSER = { short: "Dec 23, 06:30 AM", full: "Dec 23, 2026, 06:30 AM" };
-const SAVED = { short: "Dec 24, 05:30 AM", full: "Dec 24, 2026, 05:30 AM", day: "Dec 24, 2026" };
+const SAVED = { short: "Dec 24, 05:30 AM", full: "Dec 24, 2026, 05:30 AM", day: "Dec 24, 2026", week: "Thu 24 Dec" };
 
 /** How often each page shows the seeded sync, and in which form. */
-const PLACES: ReadonlyArray<{ path: string; form: "short" | "full" | "day"; times: number; where: string }> = [
-  { path: "/dashboard", form: "short", times: 2, where: "the newest sync log row and the newest workout" },
-  { path: "/history", form: "full", times: 1, where: "the newest workout" },
-  { path: "/routines", form: "full", times: 1, where: "the routine" },
+const PLACES: ReadonlyArray<{ path: string; form: "short" | "full" | "day" | "week"; times: number; where: string; open?: string }> = [
+  { path: "/dashboard", form: "week", times: 1, where: "the newest mountain" },
+  { path: "/workouts", form: "week", times: 2, where: "the newest tower and its row" },
+  { path: "/workouts/e2e-881-push", form: "week", times: 1, where: "the day of the workout" },
+  { path: "/workouts/e2e-881-push", form: "full", times: 1, where: "when it was sent" },
+  { path: "/routines", form: "full", times: 1, where: "when the routine was sent", open: "Choose a day for Upper body" },
+  { path: "/settings", form: "short", times: 1, where: "the newest old sync" },
   { path: "/settings", form: "full", times: 2, where: "the Hevy and the Garmin connection" },
   { path: "/setup", form: "day", times: 2, where: "the Hevy and the Garmin connection" },
 ];
@@ -131,10 +134,17 @@ async function saveZone(page: Page): Promise<void> {
 }
 
 /** A page's text with every run of white space, the narrow no-break space included, as one space. */
-async function textOf(page: Page, path: string): Promise<string> {
+async function textOf(page: Page, path: string, open?: string): Promise<string> {
   const res = await page.goto(path);
   expect(res?.status(), `${path} status`).toBe(200);
   await expect(page.locator("h1").first()).toBeVisible();
+  if (open) {
+    // Until React is there a press does nothing, so it is pressed again.
+    await expect(async () => {
+      await page.getByRole("button", { name: open }).click({ timeout: 1_000 });
+      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+  }
   return (await page.locator("body").innerText()).replace(/\s+/g, " ");
 }
 
@@ -153,23 +163,23 @@ function watchHydration(page: Page): string[] {
   return seen;
 }
 
-test("the five server pages show times in the saved zone, and the server's zone when none is saved", async ({ page }) => {
+test("the server pages show times in the saved zone, and the server's zone when none is saved", async ({ page }) => {
   const hydration = watchHydration(page);
   await signIn(page);
 
   await sql`DELETE FROM app_cache WHERE key = 'user_profile'`;
   for (const place of PLACES) {
-    const text = await textOf(page, place.path);
+    const text = await textOf(page, place.path, place.open);
     const wanted = place.form === "day" ? `Connected ${SERVER.day}.` : SERVER[place.form];
     expect.soft(count(text, wanted), `no zone saved: ${place.path} shows "${wanted}" for ${place.where}`).toBe(place.times);
   }
 
   await saveZone(page);
   for (const place of PLACES) {
-    const text = await textOf(page, place.path);
+    const text = await textOf(page, place.path, place.open);
     const wanted = place.form === "day" ? `Connected ${SAVED.day}.` : SAVED[place.form];
     expect.soft(count(text, wanted), `zone saved: ${place.path} shows "${wanted}" for ${place.where}`).toBe(place.times);
-    const stale = place.form === "day" ? [`Connected ${SERVER.day}.`] : [SERVER.short, SERVER.full, BROWSER.short, BROWSER.full];
+    const stale = place.form === "day" ? [`Connected ${SERVER.day}.`] : [SERVER.short, SERVER.full, SERVER.week, BROWSER.short, BROWSER.full];
     for (const piece of stale) {
       expect.soft(count(text, piece), `zone saved: ${place.path} still shows "${piece}"`).toBe(0);
     }
@@ -180,7 +190,7 @@ test("the five server pages show times in the saved zone, and the server's zone 
 
 /** The sync log's table and the box that may scroll it. */
 function syncLog(page: Page): Locator {
-  return page.locator("section", { has: page.getByRole("heading", { name: "Sync log" }) }).locator("table");
+  return page.locator("section", { has: page.getByRole("heading", { name: "Old syncs" }) }).locator("table");
 }
 
 type Fit = { tableWidth: number; boxWidth: number; scrollsSideways: boolean; outside: string[]; dateLines: number[] };
@@ -224,11 +234,11 @@ test("the sync log fits a phone, and a date breaks only between the day and the 
 
   for (const [width, height] of [[390, 844], [360, 780]] as const) {
     await page.setViewportSize({ width, height });
-    await textOf(page, "/dashboard");
+    await textOf(page, "/settings");
     const table = syncLog(page);
     await table.scrollIntoViewIfNeeded();
     await table.locator("xpath=..").screenshot({ path: `${PICTURES}/sync-log-${width}.png` });
-    if (width === 390) await page.screenshot({ path: `${PICTURES}/dashboard-${width}.png`, fullPage: true });
+    if (width === 390) await page.screenshot({ path: `${PICTURES}/settings-${width}.png`, fullPage: true });
 
     const seen = await fit(table);
     expect.soft(seen.scrollsSideways, `${width} px: the sync log scrolls sideways (table ${seen.tableWidth}, box ${seen.boxWidth})`).toBe(false);
@@ -240,13 +250,13 @@ test("the sync log fits a phone, and a date breaks only between the day and the 
   }
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await textOf(page, "/dashboard");
+  await textOf(page, "/settings");
   const table = syncLog(page);
   await table.scrollIntoViewIfNeeded();
   await table.locator("xpath=..").screenshot({ path: `${PICTURES}/sync-log-1440.png` });
   const wide = await fit(table);
   expect.soft(Math.max(...wide.dateLines), `1440 px: lines of the tallest date (${wide.dateLines.join(", ")})`).toBe(1);
 
-  await textOf(page, "/history");
-  await page.screenshot({ path: `${PICTURES}/history-1440.png`, fullPage: true });
+  await textOf(page, "/workouts");
+  await page.screenshot({ path: `${PICTURES}/workouts-1440.png`, fullPage: true });
 });

@@ -13,7 +13,10 @@ vi.mock("@/lib/db", () => {
   const tag = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const q = strings.join("?");
     if (q.startsWith("SELECT key, value FROM app_cache")) return []; // no existing config
-    if (q.startsWith("SELECT value FROM app_cache")) return persisted.has(String(values[0])) ? [{ value: persisted.get(String(values[0])) }] : [];
+    if (q.startsWith("SELECT value FROM app_cache")) {
+      const key = String(values[0] ?? /key = '(\w+)'/.exec(q)?.[1]);
+      return persisted.has(key) ? [{ value: persisted.get(key) }] : [];
+    }
     if (q.includes("INSERT INTO app_cache")) {
       writes.push({ key: values[0] as string, value: values[1] as Record<string, unknown> });
       persisted.set(String(values[0]), values[1] as Record<string, unknown>);
@@ -24,6 +27,11 @@ vi.mock("@/lib/db", () => {
   tag.json = (v) => v;
   return { getDb: () => tag };
 });
+
+const { apply } = vi.hoisted(() => ({
+  apply: vi.fn(async (): Promise<{ ok: true; message: string | null } | { ok: false; status: 400 | 502; error: string }> => ({ ok: true, message: null })),
+}));
+vi.mock("@/lib/auto-sync", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/auto-sync")>()), applyAutoSync: apply }));
 
 import { POST } from "./route";
 import { getDb } from "@/lib/db";
@@ -72,14 +80,14 @@ describe("POST /api/settings — extended config surface", () => {
   });
   it("saves profile fields with validation (sex whitelist, vo2max)", async () => {
     const res = await POST(
-      req({ user_profile: { birth_year: 1994, sex: "FEMALE", vo2max: 52.34, timezone: " Europe/Athens " } }),
+      req({ user_profile: { birth_year: 1985, sex: "FEMALE", vo2max: 52.34, timezone: " Europe/Paris " } }),
     );
     expect(res.status).toBe(200);
     const p = saved("user_profile")!;
-    expect(p.birth_year).toBe(1994);
+    expect(p.birth_year).toBe(1985);
     expect(p.sex).toBe("female");
     expect(p.vo2max).toBe(52.3);
-    expect(p.timezone).toBe("Europe/Athens");
+    expect(p.timezone).toBe("Europe/Paris");
   });
 
   it("drops an out-of-whitelist sex but keeps valid siblings", async () => {
@@ -146,15 +154,15 @@ describe("timezone validation", () => {
   });
 
   it("stores a real zone", async () => {
-    const res = await POST(req({ user_profile: { timezone: "Europe/Athens" } }));
+    const res = await POST(req({ user_profile: { timezone: "Europe/Paris" } }));
     expect(res.status).toBe(200);
-    expect(writes.find((w) => w.key === "user_profile")?.value.timezone).toBe("Europe/Athens");
+    expect(writes.find((w) => w.key === "user_profile")?.value.timezone).toBe("Europe/Paris");
   });
 
   it("stores the runtime's own spelling rather than the one typed", async () => {
-    const res = await POST(req({ user_profile: { timezone: "europe/athens" } }));
+    const res = await POST(req({ user_profile: { timezone: "europe/paris" } }));
     expect(res.status).toBe(200);
-    expect(writes.find((w) => w.key === "user_profile")?.value.timezone).toBe("Europe/Athens");
+    expect(writes.find((w) => w.key === "user_profile")?.value.timezone).toBe("Europe/Paris");
   });
 
   it("still allows blank, which means keep the previous UTC behaviour", async () => {
@@ -175,7 +183,7 @@ describe("timezone validation", () => {
  * The sync start date (#647).
  *
  * Requested by a user whose whole Hevy back catalogue showed as pending,
- * because he had entered those workouts into Garmin by hand before finding the
+ * because they had entered those workouts into Garmin by hand before finding the
  * tool. A typo must be refused rather than stored, or it filters nothing and
  * looks like the setting does not work.
  */
@@ -203,5 +211,48 @@ describe("sync start date", () => {
     const res = await POST(req({ sync_window: { start_date: "" }, hr_fusion: { enabled: true } }));
     expect(res.status).toBe(200);
     expect(writes.find((w) => w.key === "sync_window")?.value.start_date).toBe("");
+  });
+});
+
+describe("automatic sync", () => {
+  beforeEach(() => apply.mockClear());
+  const auto = (enabled: boolean, interval_minutes: number) => req({ auto_sync: { enabled, interval_minutes } });
+
+  it("starts it outside the database before it is stored as on", async () => {
+    apply.mockImplementationOnce(async () => {
+      expect(writes).toEqual([]);
+      return { ok: true, message: null };
+    });
+    expect((await POST(auto(true, 60))).status).toBe(200);
+    expect(apply).toHaveBeenCalledWith(expect.anything(), { enabled: true, intervalMinutes: 60 });
+    expect(saved("auto_sync")).toMatchObject({ enabled: true, interval_minutes: 60 });
+  });
+
+  it("stores nothing when it could not be started, and says why", async () => {
+    apply.mockResolvedValueOnce({ ok: false, status: 400, error: "This website needs a GitHub token." });
+    const res = await POST(auto(true, 60));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("This website needs a GitHub token.");
+    expect(writes).toEqual([]);
+  });
+
+  it("leaves it alone when a save changes only something else", async () => {
+    persisted.set("auto_sync", { enabled: true, interval_minutes: 60 });
+    const res = await POST(req({ auto_sync: { enabled: true, interval_minutes: 60 }, hr_fusion: { enabled: true } }));
+    expect(res.status).toBe(200);
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it("applies a new interval, and a switch to off", async () => {
+    persisted.set("auto_sync", { enabled: true, interval_minutes: 60 });
+    await POST(auto(true, 240));
+    expect(apply).toHaveBeenLastCalledWith(expect.anything(), { enabled: true, intervalMinutes: 240 });
+    await POST(auto(false, 240));
+    expect(apply).toHaveBeenLastCalledWith(expect.anything(), { enabled: false, intervalMinutes: 240 });
+  });
+
+  it("does not call out for a new interval while it is off", async () => {
+    await POST(auto(false, 240));
+    expect(apply).not.toHaveBeenCalled();
   });
 });

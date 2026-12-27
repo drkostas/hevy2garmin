@@ -23,5 +23,5 @@ export function PlanRestore() {
       setBusy(false);
     }
   }
-  return <><button type="button" disabled={busy} onClick={restore} className="font-semibold underline disabled:opacity-50">Put back</button>{error && <span role="alert"> {error}</span>}</>;
+  return <><button type="button" disabled={busy} onClick={restore} className="link cursor-pointer font-[650] disabled:opacity-55">Put back</button>{error && <span role="alert" className="text-alarm"> {error}</span>}</>;
 }

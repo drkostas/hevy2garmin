@@ -23,5 +23,5 @@ export function PlanLighter({ from, take }: { from: string; take: boolean }) {
       setBusy(false);
     }
   }
-  return <><button type="button" disabled={busy} onClick={save} className="font-semibold underline disabled:opacity-50">{take ? "Take the lighter week" : "Train as usual"}</button>{error && <span role="alert"> {error}</span>}</>;
+  return <><button type="button" disabled={busy} onClick={save} className="link cursor-pointer font-[650] disabled:opacity-55">{take ? "Take the lighter week" : "Train as usual"}</button>{error && <span role="alert" className="text-alarm"> {error}</span>}</>;
 }

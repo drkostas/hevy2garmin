@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { withBasePath } from "@/lib/base-path";
 
 interface Option { name: string; title: string }
@@ -12,11 +12,12 @@ const REASONS = [
   { value: "disliked", label: "I do not like it", effect: "Never plan it again" },
 ];
 
-const choice = "flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-left text-sm text-text transition-colors hover:bg-surface-hover disabled:opacity-50";
+const choice = "flex min-h-12 w-full cursor-pointer items-center justify-between gap-4 py-3 text-left font-[650] hover:underline hover:underline-offset-4 disabled:opacity-55";
 
 /** Replaces one exercise in two steps: which one instead, and why. The planner asks for the reason and never guesses it. */
 export function PlanReplace({ workout, name, title }: { workout: number; name: string; title: string }) {
   const router = useRouter();
+  const box = useRef<HTMLDialogElement>(null);
   const [options, setOptions] = useState<Option[] | null>(null);
   const [to, setTo] = useState<Option | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,7 +41,9 @@ export function PlanReplace({ workout, name, title }: { workout: number; name: s
 
   async function open() {
     const d = await call(`/api/plan/replacements?workout=${workout}&from=${encodeURIComponent(name)}`);
-    if (d) setOptions(d.replacements ?? []);
+    if (!d) return;
+    setOptions(d.replacements ?? []);
+    box.current?.showModal();
   }
 
   async function save(reason: string) {
@@ -49,39 +52,34 @@ export function PlanReplace({ workout, name, title }: { workout: number; name: s
     router.refresh();
   }
 
-  function close() {
+  const close = () => box.current?.close();
+
+  function reset() {
     setOptions(null);
     setTo(null);
     setError(null);
   }
 
+  const problem = error && <p role="alert" className="mt-3 text-alarm">{error}</p>;
+
   return (
-    <div className="mt-3">
-      {!options && (
-        <button type="button" onClick={open} disabled={busy} aria-label={`Replace ${title}`} className="min-h-11 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-hover disabled:opacity-50">
-          {busy ? "Looking…" : "Replace"}
-        </button>
-      )}
-      {options && (
-        <div className="rounded-lg border border-border bg-surface p-3">
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <p className="text-sm font-medium text-text">{to ? `Why ${to.title} and not ${title}?` : options.length ? "Which exercise instead?" : "No other exercise trains the same muscles here."}</p>
-            <button type="button" onClick={close} className="min-h-11 px-2 text-sm text-text-muted hover:text-text">Cancel</button>
-          </div>
-          <div className="space-y-2">
-            {!to && options.map((o) => (
-              <button key={o.name} type="button" onClick={() => setTo(o)} className={choice}>{o.title}</button>
-            ))}
-            {to && REASONS.map((r) => (
-              <button key={r.value} type="button" onClick={() => save(r.value)} disabled={busy} className={choice}>
-                <span>{r.label}</span>
-                <span className="text-xs text-text-muted">{r.effect}</span>
-              </button>
-            ))}
-          </div>
+    <div>
+      <button type="button" onClick={open} disabled={busy} aria-label={`Replace ${title}`} className="ghost small">{busy && !options ? "Looking…" : "Replace"}</button>
+      {!options && problem}
+      <dialog ref={box} className="sheet" aria-label={`Replace ${title}`} onClose={reset} onClick={(e) => e.target === e.currentTarget && close()}>
+        <h2 className="part">{to ? `Why ${to.title} and not ${title}?` : options?.length ? `Which exercise instead of ${title}?` : "No other exercise trains the same muscles here."}</h2>
+        <div className="rows mt-4">
+          {!to && options?.map((o) => <button key={o.name} type="button" onClick={() => setTo(o)} className={choice}>{o.title}</button>)}
+          {to && REASONS.map((r) => (
+            <button key={r.value} type="button" onClick={() => save(r.value)} disabled={busy} className={choice}>
+              <span>{r.label}</span>
+              <span className="shrink-0 font-[450] text-soft">{r.effect}</span>
+            </button>
+          ))}
         </div>
-      )}
-      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
+        {options && problem}
+        <button type="button" onClick={close} className="ghost small mt-6">Cancel</button>
+      </dialog>
     </div>
   );
 }

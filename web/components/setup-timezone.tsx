@@ -63,35 +63,28 @@ export function SetupTimezone({ current }: { current: string | null }) {
   }
 
   return (
-    <div>
-      <p className="mb-3 text-sm text-text-secondary">
-        Your workouts carry this as their local time. Without it a 6am session can appear at
-        3am once Garmin passes it to Strava. Prefilled from your browser when empty.
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={ref}
-          id="setup-timezone"
-          type="text"
-          defaultValue={current ?? ""}
-          placeholder="e.g. Europe/Athens"
-          aria-label="Timezone (IANA)"
-          className="min-w-[16rem] flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text"
-        />
-        <button
-          type="button"
-          onClick={save}
-          disabled={busy}
-          className="rounded-lg border border-border px-3 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-active disabled:opacity-50"
-        >
-          {busy ? "Saving…" : "Save"}
-        </button>
-      </div>
-      {current && !saved && (
-        <p className="mt-2 text-xs text-text-muted">Currently saved as {current}.</p>
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <label className="block">
+        <span className="mb-1.5 block">
+          {current ? `${current} is saved now.` : "Your browser says this one. Without it a workout of the morning can stand in the night."}
+        </span>
+        <input ref={ref} id="setup-timezone" type="text" defaultValue={current ?? ""} placeholder="Europe/Paris" className="field" />
+      </label>
+      <button type="submit" disabled={busy} className="btn w-full">
+        {busy ? "Saving" : "Save"}
+      </button>
+      {saved && <p role="status">Saved as {saved}.</p>}
+      {error && (
+        <p role="alert" className="font-[650] text-alarm">
+          {error}
+        </p>
       )}
-      {saved && <p className="mt-2 text-xs text-success">Saved as {saved}.</p>}
-      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
-    </div>
+    </form>
   );
 }

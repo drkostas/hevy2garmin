@@ -4,7 +4,7 @@
  * `sync_log` is created by the web schema and read by the dashboard, and until
  * now nothing on the TypeScript path ever wrote a row. The panel therefore said
  * "No sync runs recorded yet" while syncs were plainly happening, which is how
- * u/konspir came to doubt his own setup in #565. A log that can never fill is
+ * u/konspir came to doubt their own setup in #565. A log that can never fill is
  * worse than no log: it reads as evidence that nothing ran.
  *
  * Ported from `record_sync_log` in `src/hevy2garmin/syncstate.py`, including the
