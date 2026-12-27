@@ -58,6 +58,17 @@ for (const { size, width, height } of SCREENS) {
         await expect(page).toHaveURL(/\/workouts\/.+/);
         await look("workout");
       });
+      await test.step("another exercise for one of the plan", async () => {
+        await page.route("**/api/plan/replacements?*", (route) => route.continue());
+        await page.goto("/plan");
+        await page.getByRole("button", { name: /^Replace / }).first().click();
+        const rows = page.locator("dialog[open] .rows button");
+        await expect(rows.first()).toBeVisible();
+        expect.soft(await tooWide(page), "the exercises fit").toEqual([]);
+        await page.screenshot({ path: `test-results/demo/pictures/plan-replace-${size}-${light}.png` });
+        await rows.first().click();
+        await expect.soft(rows, "it asks for the reason").toHaveCount(3);
+      });
       expect.soft(errors, "errors on the pages").toEqual([]);
     });
   }
