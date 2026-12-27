@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { IntentLink } from "@/components/intent-link";
 import { withBasePath } from "@/lib/base-path";
-import { errorText, initialLoopState, loopPercent, stepLoop, type LoopState, type SyncOneLike } from "@/lib/sync-loop";
+import { errorText, loopPercent, sendAll, type LoopState, type SyncOneLike } from "@/lib/sync-loop";
 
 /** What /api/sync-one says, as far as this button shows it. */
 interface OneResult extends SyncOneLike {
@@ -14,12 +14,14 @@ interface OneResult extends SyncOneLike {
 
 /** What /api/sync says. */
 interface AllResult {
-  mode?: "preview" | "dispatch" | "inline";
+  mode?: "preview" | "inline";
   candidates?: number;
   totalSynced?: number;
   totalSkipped?: number;
   totalDeferred?: number;
   totalError?: number;
+  /** Time ran out on the server, and some workouts still wait. */
+  more?: boolean;
   error?: string;
 }
 
@@ -46,15 +48,6 @@ async function post<T>(url: string, body: object): Promise<{ status: number; ok:
   return { status: res.status, ok: res.ok, data: (await res.json().catch(() => ({}))) as T & { error?: string } };
 }
 
-/**
- * One row in the list of syncs for the whole run. The loop asks /api/sync-one once for every
- * workout, so the totals go once, here, where the run ends (#611). The sync itself is over by then,
- * so a row that could not be written is never told as a sync that failed.
- */
-async function recordRun(state: LoopState): Promise<void> {
-  await post("/api/sync-run", { synced: state.synced, skipped: state.skipped, failed: state.errorKind ? 1 : 0 }).catch(() => {});
-}
-
 type Busy = null | "all" | "one" | "look" | "server";
 
 /**
@@ -62,7 +55,7 @@ type Busy = null | "all" | "one" | "look" | "server";
  * without sending, or let the server send them. A sync writes to Garmin, so the button opens a
  * box that says what will happen, and the box holds the button that starts it.
  */
-export function SyncNow({ ready, waiting = null, onServer = false }: { ready: boolean; waiting?: number | null; onServer?: boolean }) {
+export function SyncNow({ ready, waiting = null }: { ready: boolean; waiting?: number | null }) {
   const router = useRouter();
   const box = useRef<HTMLDialogElement>(null);
   const stop = useRef(false);
@@ -95,31 +88,11 @@ export function SyncNow({ ready, waiting = null, onServer = false }: { ready: bo
     }
   }
 
-  const sendAll = () =>
+  const sendAllNow = () =>
     run("all", async () => {
       stop.current = false;
-      let now: LoopState = { ...initialLoopState };
-      setLoop(now);
-      // The number of steps is bounded, so a server that never says "none" cannot keep it running.
-      for (let i = 0; i < 500; i++) {
-        if (stop.current) {
-          now = { ...now, done: true, message: `Stopped after ${now.synced + now.skipped}. The others still wait.` };
-          break;
-        }
-        try {
-          const { status, data } = await post<SyncOneLike>("/api/sync-one?live=1&batch=1", { live: 1 });
-          const step = stepLoop(now, { httpStatus: status, result: data });
-          now = step.state;
-          setLoop(now);
-          if (!step.cont) break;
-        } catch (err) {
-          now = { ...now, done: true, errorKind: "generic", message: err instanceof Error ? err.message : "Network error." };
-          break;
-        }
-      }
-      setLoop(now);
-      await recordRun(now);
-      if (now.synced > 0) router.refresh();
+      const { synced } = await sendAll({ post, show: setLoop, stopped: () => stop.current });
+      if (synced > 0) router.refresh();
     });
 
   const sendOne = () =>
@@ -154,11 +127,11 @@ export function SyncNow({ ready, waiting = null, onServer = false }: { ready: bo
     run("server", async () => {
       const { ok, status, data } = await post<AllResult>("/api/sync?live=1", { live: 1 });
       if (!ok) throw new Error(data.error ?? `Request failed (${status}).`);
-      if (data.mode === "dispatch") setSaid(["GitHub sends them now. They arrive in a few minutes, and you can close this page."]);
-      else {
-        const left = (data.totalSkipped ?? 0) + (data.totalDeferred ?? 0);
-        setSaid([`${data.totalSynced ?? 0} sent${left ? `, ${left} left out` : ""}${data.totalError ? `, ${data.totalError} did not arrive` : ""}.`]);
-      }
+      const left = (data.totalSkipped ?? 0) + (data.totalDeferred ?? 0);
+      setSaid([
+        `${data.totalSynced ?? 0} sent${left ? `, ${left} left out` : ""}${data.totalError ? `, ${data.totalError} did not arrive` : ""}.`,
+        ...(data.more ? ["Some still wait, because the server had no time left. Press it again for the rest."] : []),
+      ]);
       router.refresh();
     });
 
@@ -186,7 +159,7 @@ export function SyncNow({ ready, waiting = null, onServer = false }: { ready: bo
               Stop after this one
             </button>
           ) : (
-            <button type="button" className="btn" disabled={busy !== null} onClick={sendAll}>
+            <button type="button" className="btn" disabled={busy !== null} onClick={sendAllNow}>
               Send all that wait
             </button>
           )}
@@ -231,7 +204,7 @@ export function SyncNow({ ready, waiting = null, onServer = false }: { ready: bo
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t-[1.5px] border-line pt-5">
           <button type="button" className="link cursor-pointer disabled:opacity-55" disabled={busy !== null} onClick={sendOnServer}>
-            {busy === "server" ? "Starting…" : onServer ? "Let the server send them" : "Let GitHub send them"}
+            {busy === "server" ? "Sending…" : "Let the server send them"}
           </button>
           <button type="button" className="link cursor-pointer disabled:opacity-55" disabled={busy !== null} onClick={() => box.current?.close()}>
             Close

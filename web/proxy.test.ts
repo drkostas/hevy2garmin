@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { proxy } from "./proxy";
 
 // Auth configured (H2G_PASSWORD), no session cookie on any request: the shape of a
-// Vercel Cron / GitHub Actions caller. The epoch endpoint is stubbed so the proxy
+// scheduler that calls /api/cron. The epoch endpoint is stubbed so the proxy
 // never fetches.
 function req(path: string, headers: Record<string, string> = {}, method = "GET"): NextRequest {
   return new NextRequest(`http://h${path}`, { headers, method });
@@ -247,6 +247,27 @@ describe("proxy: /api/version answers without a session (#616)", () => {
  * else. It must not weaken a deployment that HAS one, and it must not let a
  * write through, which is what the last two tests here are for.
  */
+describe("proxy: Vercel's timer reaches /api/scheduled-sync, which decides by itself", () => {
+  const timer = () => proxy(req("/api/scheduled-sync", { "ce-type": "com.vercel.schedule.v1beta" }, "POST"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("with a password, without one, and on the demo", async () => {
+    vi.stubEnv("VERCEL", "1");
+    expect(passedThrough(await timer())).toBe(true);
+    delete process.env.H2G_PASSWORD;
+    expect(passedThrough(await timer())).toBe(true);
+    process.env.DEMO_MODE = "true";
+    expect(passedThrough(await timer())).toBe(true);
+  });
+
+  it("the same call to another address is still refused", async () => {
+    vi.stubEnv("VERCEL", "1");
+    delete process.env.H2G_PASSWORD;
+    expect((await proxy(req("/api/sync", { "ce-type": "com.vercel.schedule.v1beta" }, "POST"))).status).toBe(401);
+    expect((await proxy(req("/api/scheduled-sync-other", {}, "POST"))).status).toBe(401);
+  });
+});
+
 describe("proxy: DEMO_MODE makes an unconfigured deploy browsable (#634)", () => {
   beforeEach(() => {
     delete process.env.H2G_PASSWORD;
@@ -297,5 +318,36 @@ describe("proxy: DEMO_MODE makes an unconfigured deploy browsable (#634)", () =>
     const res = await proxy(req("/dashboard"));
     expect(res.status).toBe(307);
     expect(new URL(res.headers.get("location") as string).pathname).toBe("/login");
+  });
+});
+
+describe("proxy: a reverse proxy signs the user in", () => {
+  const who = { "x-user": "ann@example.org" };
+  beforeEach(() => { process.env.H2G_PROXY_USER_HEADER = "X-User"; process.env.H2G_PROXY_USER = "ann@example.org"; });
+  afterEach(() => { delete process.env.H2G_PROXY_USER_HEADER; delete process.env.H2G_PROXY_USER; });
+
+  it("lets the named user open pages and change things", async () => {
+    expect(passedThrough(await proxy(req("/plan", who)))).toBe(true);
+    expect(passedThrough(await proxy(req("/api/plan/replace", { ...who, "sec-fetch-site": "same-origin" }, "POST")))).toBe(true);
+  });
+
+  it("refuses no name, another name, and a part of the name", async () => {
+    for (const h of [{}, { "x-user": "bob@example.org" }, { "x-user": "ann@example.or" }, { "x-user": "" }] as Record<string, string>[])
+      for (const path of ["/plan", "/setup", "/login", "/api/settings", "/api/cron/sync"]) expect((await proxy(req(path, h))).status).toBe(401);
+  });
+
+  it("refuses a change that another site starts in the same browser", async () => {
+    for (const from of ["cross-site", "same-site", "none"]) expect((await proxy(req("/api/plan/replace", { ...who, "sec-fetch-site": from }, "POST"))).status).toBe(401);
+  });
+
+  it("lets nobody in when only one of the two variables is set", async () => {
+    delete process.env.H2G_PROXY_USER;
+    expect((await proxy(req("/plan", { "x-user": "" }))).status).toBe(401);
+    process.env.H2G_PROXY_USER = "ann@example.org"; delete process.env.H2G_PROXY_USER_HEADER;
+    expect((await proxy(req("/plan", who))).status).toBe(401);
+  });
+
+  it("still answers the version, which a health check reads", async () => {
+    expect(passedThrough(await proxy(req("/api/version")))).toBe(true);
   });
 });

@@ -266,13 +266,13 @@ export interface WayWords {
 
 /**
  * What stands under the picture. `names` is how many exercises of Hevy come with a name of Garmin. The
- * phone app changes nothing, so there the words name the website as the place of a button.
+ * phone app cannot send one workout again, so there the words name the website for that.
  */
 export const wayWords = (names: number, inApp = false): WayWords => ({
   title: "How a workout gets to Garmin",
   steps: [
     { title: "You finish a workout in Hevy", text: "Every set becomes a mountain, and more weight makes it higher." },
-    { title: "hevy2garmin fetches it", text: `It does that on its schedule, or when you press Sync now${inApp ? " on the website" : ""}.` },
+    { title: "hevy2garmin fetches it", text: "It does that on its schedule, or when you press Sync now." },
     { title: "The exercises get Garmin's names", text: `It knows ${names} names from Hevy.` },
     { title: "Heart rate and calories come in", text: "Your watch has the heart rate, and hevy2garmin counts the calories from it. Without one it takes 90 beats a minute." },
     { title: "hevy2garmin puts it on Garmin", text: "There the workout gets its snow." },

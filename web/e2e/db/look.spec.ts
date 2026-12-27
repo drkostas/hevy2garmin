@@ -53,8 +53,19 @@ const MANY = Array.from({ length: 300 }, (_, i) => {
 const IDS = [...WORKOUTS.map((w) => w.id), ...MANY.map((w) => w.hevy_id)];
 const ROUTINE_IDS = ROUTINES.map((r) => r.id);
 
+/** A gym plan and a new one that nobody took yet. The routines in Hevy are switched off, so nothing is written there. */
+const PLAN = {
+  made: day(-30), never: [], once: [], changes: [], wishes: { workouts: 2, minutes: 60, more: ["biceps"], never: [LONG], steps: { barbell: 2.5 } },
+  workouts: [["Upper body, bench press and row", "Bench Press", "Bench Press (Barbell)", "Seated Row", "Seated Cable Row - Bar Grip"], ["Legs, squat and seated leg curl", "Squat", "Squat (Barbell)", "Seated Leg Curl", "Seated Leg Curl (Machine)"]].map(([name, a, one, b, two]) => ({
+    name, group: name.split(",")[0], lifts: [[a, one], [b, two]].map(([n, title]) => ({ name: n, title, sets: 3, reps: [8, 12], rest: 90, warmup: [[60, 8]] })),
+  })),
+};
+
 const PAGES: Array<{ name: string; path: string; phoneOnly?: boolean; act?: (page: Page) => Promise<void> }> = [
   { name: "start", path: "/dashboard" },
+  { name: "plan", path: "/plan" },
+  { name: "plan-new", path: "/plan/new" },
+  { name: "plan-questions", path: "/plan/new?answers=1" },
   { name: "sync-now", path: "/dashboard", act: (page) => openBox(page, "Sync now", "Send your workouts to Garmin") },
   { name: "menu", path: "/dashboard", phoneOnly: true, act: (page) => press(page, "Open the menu", "Menu") },
   { name: "workouts", path: "/workouts" },
@@ -114,7 +125,7 @@ async function unfold(page: Page): Promise<void> {
 let sql: ReturnType<typeof postgres>;
 let configBefore: Array<{ key: string; value: string }> = [];
 let platforms: string[] = [];
-const KEYS = ["user_profile", "auto_sync", "sync_window", "display_units"];
+const KEYS = ["user_profile", "auto_sync", "sync_window", "display_units", "gym_plan", "gym_draft", "gym_hevy", "gym_sports", "workout_sets"];
 
 async function clean() {
   await sql`DELETE FROM synced_workouts WHERE hevy_id = ANY(${IDS})`;
@@ -133,6 +144,10 @@ test.beforeAll(async () => {
   await sql`DELETE FROM app_cache WHERE key = ANY(${KEYS})`;
   await sql`INSERT INTO app_cache (key, value, updated_at) VALUES ('user_profile', '{"timezone": "Europe/Paris"}'::jsonb, NOW())`;
 
+  // The sets were read a moment ago and Garmin was asked a moment ago, so the page of the plan asks neither.
+  for (const [key, value] of Object.entries({ gym_plan: PLAN, gym_draft: { ...PLAN, workouts: PLAN.workouts.toReversed() }, workout_sets: { read_at: new Date().toISOString() }, gym_sports: { at: Date.now(), sessions: [] } })) {
+    await sql`INSERT INTO app_cache (key, value, updated_at) VALUES (${key}, ${JSON.stringify(value)}::text::jsonb, NOW())`;
+  }
   for (const w of WORKOUTS) {
     if (w.exercises) {
       await sql`INSERT INTO hevy_workouts (hevy_id, title, start_time, exercises, routine_id)

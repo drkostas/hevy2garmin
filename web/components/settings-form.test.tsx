@@ -7,6 +7,8 @@ import { SettingsForm } from "./settings-form";
 
 /** The Settings form's "Send photos" switch (#237). */
 const props = (photosEnabled: boolean): Parameters<typeof SettingsForm>[0] => ({
+  hasTimer: true,
+  autoSyncSays: { text: "Workouts wait until you press Sync now.", link: null },
   autoSyncEnabled: false,
   autoSyncInterval: 120,
   hrFusionEnabled: true,
@@ -55,5 +57,21 @@ describe("SettingsForm: weight units", () => {
     const html = renderToStaticMarkup(<SettingsForm {...props(true)} />);
     expect(html).toContain("Save to apply to future syncs and resyncs.");
     expect(html).not.toContain("kilograms.");
+  });
+});
+
+describe("Sync by itself", () => {
+  const html = (more: Partial<Parameters<typeof SettingsForm>[0]>) => renderToStaticMarkup(<SettingsForm {...props(true)} {...more} />);
+
+  it("says what the automatic sync did, with the way to GitHub's switch when that is needed", () => {
+    const page = html({ autoSyncEnabled: true, autoSyncSays: { text: "GitHub still does this for you.", link: { href: "https://github.com/someone/hevy2garmin/actions/workflows/sync.yml", label: "Switch it off on GitHub" } } });
+    expect(page).toContain("GitHub still does this for you.");
+    expect(page).toContain('href="https://github.com/someone/hevy2garmin/actions/workflows/sync.yml"');
+  });
+
+  it("offers no switch where nothing would read it", () => {
+    const page = html({ hasTimer: false });
+    expect(page).toContain("This server has no timer of its own");
+    expect(page).not.toContain("How often");
   });
 });

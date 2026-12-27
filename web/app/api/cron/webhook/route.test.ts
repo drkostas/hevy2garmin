@@ -24,6 +24,11 @@ vi.mock("@/lib/webhook-retry", async (orig) => ({
   startStagedSync: (...a: unknown[]) => staged.start(...a),
 }));
 
+const later = vi.hoisted(() => [] as Array<() => unknown>);
+vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: (work: () => unknown) => void later.push(work) }));
+const pushAfterWorkout = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/gym-plan", () => ({ pushAfterWorkout }));
+
 import { POST } from "./route";
 
 type Attempt = (o: { mergeOnly: boolean; targetHevyId?: string }) => Promise<unknown>;
@@ -39,6 +44,7 @@ function capturedAttempt(): Attempt {
 }
 
 beforeEach(() => {
+  later.length = 0;
   vi.clearAllMocks();
   delete process.env.CRON_SECRET;
   delete process.env.GITHUB_PAT;
@@ -59,6 +65,7 @@ describe("POST /api/cron/webhook: auth", () => {
     expect(res.status).toBe(503);
     expect(syncOneWorkout).not.toHaveBeenCalled();
     expect(staged.start).not.toHaveBeenCalled();
+    expect(later).toEqual([]);
   });
 
   it("CRON_SECRET empty → 503, not a match for an empty token", async () => {
@@ -82,18 +89,23 @@ describe("POST /api/cron/webhook: auth", () => {
   });
 });
 
-describe("POST /api/cron/webhook: dispatch and Vercel, unchanged", () => {
-  it("correct Bearer + GITHUB_PAT/REPO → dispatches", async () => {
+describe("POST /api/cron/webhook on Vercel", () => {
+  it("a saved GitHub token changes nothing, the sync runs here", async () => {
     process.env.CRON_SECRET = "s3cret";
+    process.env.VERCEL = "1";
     process.env.GITHUB_PAT = "pat";
     process.env.GITHUB_REPO = "drkostas/hevy2garmin";
-    vi.stubGlobal("fetch", vi.fn(async (..._a: unknown[]) => new Response(null, { status: 204 })));
+    const fetchMock = vi.fn(async (..._a: unknown[]) => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    syncOneWorkout.mockResolvedValue({ status: "synced" });
     const res = await POST(req({ authorization: "Bearer s3cret" }));
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(json.mode).toBe("dispatch");
-    expect(syncOneWorkout).not.toHaveBeenCalled();
+    expect(json.mode).toBe("inline");
+    expect(syncOneWorkout).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(staged.start).not.toHaveBeenCalled();
+    expect(later).toEqual([pushAfterWorkout]); // the gym plan does not wait for GitHub
   });
 
   it("on Vercel, no PAT → one inline sync that waits out the grace period", async () => {

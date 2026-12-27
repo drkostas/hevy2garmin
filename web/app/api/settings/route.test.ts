@@ -28,10 +28,8 @@ vi.mock("@/lib/db", () => {
   return { getDb: () => tag };
 });
 
-const { apply } = vi.hoisted(() => ({
-  apply: vi.fn(async (): Promise<{ ok: true; message: string | null } | { ok: false; status: 400 | 502; error: string }> => ({ ok: true, message: null })),
-}));
-vi.mock("@/lib/auto-sync", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/auto-sync")>()), applyAutoSync: apply }));
+const { switchedOff } = vi.hoisted(() => ({ switchedOff: vi.fn(async () => {}) }));
+vi.mock("@/lib/scheduled-sync", () => ({ autoSyncSwitchedOff: switchedOff }));
 
 import { POST } from "./route";
 import { getDb } from "@/lib/db";
@@ -215,44 +213,21 @@ describe("sync start date", () => {
 });
 
 describe("automatic sync", () => {
-  beforeEach(() => apply.mockClear());
+  beforeEach(() => switchedOff.mockClear());
   const auto = (enabled: boolean, interval_minutes: number) => req({ auto_sync: { enabled, interval_minutes } });
 
-  it("starts it outside the database before it is stored as on", async () => {
-    apply.mockImplementationOnce(async () => {
-      expect(writes).toEqual([]);
-      return { ok: true, message: null };
-    });
-    expect((await POST(auto(true, 60))).status).toBe(200);
-    expect(apply).toHaveBeenCalledWith(expect.anything(), { enabled: true, intervalMinutes: 60 });
-    expect(saved("auto_sync")).toMatchObject({ enabled: true, interval_minutes: 60 });
-  });
-
-  it("stores nothing when it could not be started, and says why", async () => {
-    apply.mockResolvedValueOnce({ ok: false, status: 400, error: "This website needs a GitHub token." });
-    const res = await POST(auto(true, 60));
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe("This website needs a GitHub token.");
-    expect(writes).toEqual([]);
-  });
-
-  it("leaves it alone when a save changes only something else", async () => {
+  it("ends what still sends, when it is switched off", async () => {
     persisted.set("auto_sync", { enabled: true, interval_minutes: 60 });
-    const res = await POST(req({ auto_sync: { enabled: true, interval_minutes: 60 }, hr_fusion: { enabled: true } }));
-    expect(res.status).toBe(200);
-    expect(apply).not.toHaveBeenCalled();
+    expect((await POST(auto(false, 60))).status).toBe(200);
+    expect(saved("auto_sync")).toMatchObject({ enabled: false });
+    expect(switchedOff).toHaveBeenCalledTimes(1);
   });
 
-  it("applies a new interval, and a switch to off", async () => {
-    persisted.set("auto_sync", { enabled: true, interval_minutes: 60 });
+  it("does that only for a switch from on to off", async () => {
+    await POST(auto(false, 60));
+    await POST(auto(true, 60));
     await POST(auto(true, 240));
-    expect(apply).toHaveBeenLastCalledWith(expect.anything(), { enabled: true, intervalMinutes: 240 });
-    await POST(auto(false, 240));
-    expect(apply).toHaveBeenLastCalledWith(expect.anything(), { enabled: false, intervalMinutes: 240 });
-  });
-
-  it("does not call out for a new interval while it is off", async () => {
-    await POST(auto(false, 240));
-    expect(apply).not.toHaveBeenCalled();
+    await POST(req({ hr_fusion: { enabled: true } }));
+    expect(switchedOff).not.toHaveBeenCalled();
   });
 });

@@ -49,6 +49,16 @@ describe("the mountains", () => {
     expect(Math.min(...points.map((p) => p[1]))).toBe(116);
     expect(outlinePath([], 200)).toBe("");
   });
+  it("the line over them has every peak, at any width", () => {
+    const sets = Array.from({ length: 11 }, (_, i) => set({ e: Math.floor(i / 3), kg: [66, 18, 12, 45][Math.floor(i / 3)] }));
+    for (const x1 of [350, 380, 1380]) {
+      const all = mountains(sets, { x0: 10, x1, height: 313.5, slope: 0.14, scale: scaleOf([sets]) });
+      const peaks = outlinePath(all, 330).slice(1).split("L").map(Number.parseFloat);
+      const free = all.filter((m) => all.every((o) => o === m || o.h * (1 - Math.abs(m.x - o.x) / o.b) < m.h));
+      expect(free.length).toBeGreaterThan(6);
+      for (const m of free) expect(peaks.some((x) => Math.abs(x - m.x) < 0.2), `${m.x} of ${x1}`).toBe(true);
+    }
+  });
 });
 
 describe("the plates", () => {

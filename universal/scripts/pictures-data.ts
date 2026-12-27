@@ -14,7 +14,7 @@ import type { Column, DrawnState } from "../../web/lib/look/drawings";
 function column(id: string, name: string, day: string, state: DrawnState, exercises: { reps: number; kg: number[] }[]): Column {
   const sets = exercises.flatMap((x, e) => x.kg.map((kg) => ({ e, kg, reps: x.reps, secs: null })));
   const lifted = sets.reduce((sum, s) => sum + s.kg * s.reps, 0);
-  const word = { garmin: "on Garmin", waits: "waits", failed: "not on Garmin", left: "left out", next: "in the calendar" }[state];
+  const word = { garmin: "on Garmin", waits: "waits", failed: "not on Garmin", left: "left out", next: "in the calendar", plan: "in your plan" }[state];
   return {
     id,
     href: state === "next" ? null : `/workouts/${id}`,
@@ -48,11 +48,12 @@ const start = {
   under: "The workout is safe in Hevy, and nothing is lost. Touch the red mountain's name to see what went wrong.",
   columns,
   newest: "example-1",
+  sync: { connected: true, waiting: 1 },
   way: {
     title: "How a workout gets to Garmin",
     steps: [
       { title: "You finish a workout in Hevy", text: "Every set becomes a mountain, and more weight makes it higher." },
-      { title: "hevy2garmin fetches it", text: "It does that on its schedule, or when you press Sync now on the website." },
+      { title: "hevy2garmin fetches it", text: "It does that on its schedule, or when you press Sync now." },
       { title: "The exercises get Garmin's names", text: "It knows 438 names from Hevy." },
       { title: "Heart rate and calories come in", text: "Your watch has the heart rate, and hevy2garmin counts the calories from it. Without one it takes 90 beats a minute." },
       { title: "hevy2garmin puts it on Garmin", text: "There the workout gets its snow." },
@@ -139,7 +140,8 @@ const settings = {
   version: "1234567, main",
 } satisfies SettingsData;
 
-export const answers: Record<string, unknown> = {
+/** What the server sends to the app, one answer for each screen. */
+export const phone: Record<string, unknown> = {
   "/api/phone/start": start,
   "/api/phone/workouts": workouts,
   "/api/phone/workout": workout,
@@ -147,16 +149,50 @@ export const answers: Record<string, unknown> = {
   "/api/phone/settings": settings,
 };
 
+interface Question {
+  headers: Record<string, string | undefined>;
+  body: { password?: string } | null;
+}
+/** The cookie of the sign-in. The phone has to keep it and send it back, as it does with a real server. */
+const COOKIE = "h2g_session=example";
+const only = (answer: unknown) => (question: Question) => (question.headers.cookie?.includes(COOKIE) ? { body: answer } : { status: 401, body: { error: "Unauthorized" } });
+
+export const answers: Record<string, unknown> = {
+  ...Object.fromEntries(Object.entries(phone).map(([path, answer]) => [path, only(answer)])),
+  "/api/login": ({ body }: Question) =>
+    body?.password === "example"
+      ? { headers: { "Set-Cookie": `${COOKIE}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict` }, body: { ok: true, next: "/dashboard" } }
+      : { status: 401, body: { error: "Incorrect password" } },
+  "/api/logout": { ok: true },
+  // One sync of the one workout that waits.
+  "/api/sync-one": only({ status: "synced", remaining: 0, workout: { title: "Leg day" } }),
+  "/api/sync-run": only({ ok: true }),
+};
+
+const password = { into: "Your password", type: "example", shows: ["Your password"] };
+
 export const screens = [
-  { name: "1-start", tab: "Start", shows: ["Upper body did not reach Garmin", "Today", "82.5"], pages: 4 },
-  { name: "2-workouts", tab: "Workouts", shows: ["What you lifted", "On Garmin", "128"], pages: 2 },
-  { name: "3-exercises", tab: "Exercises", shows: ["Leg Press (Machine)", "no name on Garmin"] },
-  { name: "4-settings", tab: "Settings", shows: ["The next sync is at about 18:30", "Connected"] },
-  { name: "5-workout", link: "workout/example-2", shows: ["Push day", "82.5 kg", "Heaviest set"], pages: 2 },
-  { name: "6-back-from-a-workout", back: true, shows: ["The next sync is at about 18:30"] },
+  { name: "1-sign-in", shows: ["The address of your hevy2garmin", "http://10.0.2.2:3472", "Your password"], pages: 2 },
+  { name: "1-sign-in-without-a-password", tab: "Sign in", shows: ["This is not the password of your hevy2garmin"] },
+  { name: "1-sign-in-with-the-password", ...password },
+  { name: "2-start", tab: "Sign in", shows: ["Upper body did not reach Garmin", "Today", "82.5", "Sync now"], pages: 4 },
+  { name: "3-sync", tab: "Sync now", shows: ["Send your workouts to Garmin", "One workout waits in Hevy"] },
+  { name: "3-sync-done", tab: "Send all that wait", shows: ["1 sent, 0 still wait", "All caught up"] },
+  { name: "3-sync-closed", tab: "Close", shows: ["Upper body did not reach Garmin"] },
+  { name: "4-workouts", tab: "Workouts", shows: ["What you lifted", "On Garmin", "128"], pages: 2 },
+  { name: "5-exercises", tab: "Exercises", shows: ["Leg Press (Machine)", "no name on Garmin"] },
+  { name: "6-settings", tab: "Settings", shows: ["The next sync is at about 18:30", "Connected"], pages: 2 },
+  { name: "7-workout", link: "workout/example-2", shows: ["Push day", "82.5 kg", "Heaviest set"], pages: 2 },
+  { name: "7-back-from-a-workout", back: true, shows: ["The next sync is at about 18:30"] },
+  // It starts the app again, which has to be signed in still.
+  { name: "8-large-letters", tab: "Start", letters: 2, shows: ["Upper body did not reach Garmin", "Sync now"] },
+  { name: "9-settings", tab: "Settings", shows: ["Sign out"] },
+  { name: "9-signed-out", row: "Sign out", shows: ["The address of your hevy2garmin", "http://10.0.2.2:3472"] },
+  { name: "9-sign-in-with-the-password", ...password },
+  { name: "9-signed-in", tab: "Sign in", shows: ["Upper body did not reach Garmin"] },
 ];
 
 /** One round of the moving picture takes 18 seconds. In the pictures above it stands still. */
-export const films = [{ name: "8-the-way-to-garmin", tab: "Start", shows: ["Upper body did not reach Garmin"], swipes: 3, seconds: 22 }];
+export const films = [{ name: "10-the-way-to-garmin", tab: "Start", shows: ["Upper body did not reach Garmin"], swipes: 3, seconds: 22 }];
 
-export const failing = { name: "7-error", shows: ["No answer from your server"] };
+export const failing = { name: "11-error", shows: ["No answer from your server", "Change the address"] };

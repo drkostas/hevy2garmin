@@ -1,12 +1,11 @@
 /**
- * The setting of the automatic sync, and what a change of it has to do outside this database.
+ * "Sync by itself": the setting, and what the runs have to remember between them.
  *
- * On Vercel the automatic sync is a workflow that GitHub runs on the person's fork (#458). Saving the
- * setting alone changes nothing there, so the workflow is written or deleted first, and the setting is
- * stored only when that worked. Everywhere else the server's own schedule reads the setting.
+ * On Vercel a timer calls /api/scheduled-sync every half hour (vercel.json), and lib/scheduled-sync.ts
+ * decides whether a sync is due. Before 0.26 a workflow on the person's GitHub fork did this work, and
+ * GitHub switches such a workflow off after 60 days without a change in the repository.
  */
-import { resolveDatabaseUrl } from "./database-url";
-import { disableGithubActions, getGithubPat, getGithubRepo, setupGithubActions } from "./github";
+import { ifNoTable } from "./missing-table";
 import type { Sql } from "./pending-store";
 
 export interface AutoSync {
@@ -14,26 +13,60 @@ export interface AutoSync {
   intervalMinutes: number;
 }
 
-export async function readAutoSync(sql: Sql): Promise<AutoSync> {
-  const rows = (await sql`SELECT value FROM app_cache WHERE key = 'auto_sync' LIMIT 1`) as Array<{ value: unknown }>;
-  const value = (rows[0]?.value && typeof rows[0].value === "object" ? rows[0].value : {}) as Record<string, unknown>;
+/** What the automatic runs know about the old workflow on GitHub. */
+export interface OldWay {
+  /** `stopped`: hevy2garmin switched it off. `runs`: it could not, and the workflow still syncs. */
+  state: "stopped" | "runs";
+  at: string;
+  /** Why it could not be switched off, in words for the settings page. */
+  why?: string;
+}
+
+export interface AutoSyncState {
+  /** The automatic sync looks at workouts that ended after this. Older ones wait for the button. */
+  from: string | null;
+  /** The last automatic attempt, whether it worked or not. */
+  lastRun: string | null;
+  oldWay: OldWay | null;
+}
+
+/** The two rows in app_cache. */
+export const AUTO_SYNC = "auto_sync";
+export const AUTO_SYNC_STATE = "auto_sync_state";
+export const NO_STATE: AutoSyncState = { from: null, lastRun: null, oldWay: null };
+
+async function readRow(sql: Sql, key: string): Promise<unknown> {
+  const rows = (await sql`SELECT value FROM app_cache WHERE key = ${key} LIMIT 1`.catch(ifNoTable([] as Array<{ value: unknown }>))) as Array<{ value: unknown }>;
+  return rows[0]?.value;
+}
+
+const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+
+const instant = (v: unknown): string | null => (typeof v === "string" && !Number.isNaN(new Date(v).getTime()) ? v : null);
+
+export const readAutoSync = async (sql: Sql): Promise<AutoSync> => autoSyncOf(await readRow(sql, AUTO_SYNC));
+export const readAutoSyncState = async (sql: Sql): Promise<AutoSyncState> => autoSyncStateOf(await readRow(sql, AUTO_SYNC_STATE));
+
+/** The stored setting, read with its defaults. */
+export function autoSyncOf(stored: unknown): AutoSync {
+  const value = record(stored);
   return { enabled: Boolean(value.enabled), intervalMinutes: Number(value.interval_minutes) || 120 };
 }
 
-export type Applied = { ok: true; message: string | null } | { ok: false; status: 400 | 502; error: string };
+/** What the runs stored, with anything unreadable left out. */
+export function autoSyncStateOf(stored: unknown): AutoSyncState {
+  const value = record(stored);
+  const old = value.oldWay as Partial<OldWay> | null | undefined;
+  const at = instant(old?.at);
+  return {
+    from: instant(value.from),
+    lastRun: instant(value.lastRun),
+    oldWay: at && (old?.state === "stopped" || old?.state === "runs") ? { state: old.state, at, ...(old.why ? { why: String(old.why) } : {}) } : null,
+  };
+}
 
-/** Applies `next` on the fork. `ok: true` also when there is nothing to do, which is every host but Vercel. */
-export async function applyAutoSync(sql: Sql, next: AutoSync): Promise<Applied> {
-  if (!process.env.VERCEL) return { ok: true, message: null };
-  const pat = await getGithubPat(sql);
-  const repo = getGithubRepo();
-  if (!next.enabled) {
-    if (pat && repo) await disableGithubActions({ pat, repo });
-    return { ok: true, message: null };
-  }
-  if (!pat) return { ok: false, status: 400, error: "This website needs a GitHub token to sync by itself. Fill it in, then save again." };
-  const databaseUrl = resolveDatabaseUrl();
-  if (!repo || !databaseUrl) return { ok: true, message: null };
-  const done = await setupGithubActions({ pat, repo, databaseUrl, intervalMinutes: next.intervalMinutes });
-  return done.ok ? { ok: true, message: done.message } : { ok: false, status: 502, error: done.message };
+export async function saveAutoSyncState(sql: Sql, state: AutoSyncState): Promise<void> {
+  await sql`
+    INSERT INTO app_cache (key, value, updated_at) VALUES (${AUTO_SYNC_STATE}, ${sql.json({ ...state })}, NOW())
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`;
 }

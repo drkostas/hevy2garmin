@@ -21,9 +21,9 @@ describe("NavBar", () => {
     renderToStaticMarkup(<NavBar />);
   });
 
-  it("draws the logo, and the five pages in the bar and in the menu of a phone", () => {
-    expect(links).toHaveLength(11);
-    expect(new Set(links.map((l) => l.href)).size).toBe(5);
+  it("draws the logo, and the six pages in the bar and in the menu of a phone", () => {
+    expect(links).toHaveLength(13);
+    expect(new Set(links.map((l) => l.href)).size).toBe(6);
   });
 
   it("the page to try it stands in the menu only where it exists", () => {

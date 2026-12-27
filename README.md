@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.png" width="100%" alt="hevy2garmin">
+  <img src="docs/images/banner.png" width="100%" alt="A phone with four sets checked in Hevy, and a watch that shows them as mountains. Your Hevy workouts on Garmin, with every set and your heart rate.">
 </p>
 
 <h1 align="center">hevy2garmin</h1>
@@ -58,16 +58,47 @@ light or dark like your device.
 These are from the [live demo](https://hevy2garmin-demo.gkos.dev), so they show the
 current dashboard with sample data.
 
+## Plan your gym workouts
+
+The page **Plan** makes two to six workouts from five questions. You say how often you train, how long, what
+you want to train more, which exercises you do not want, and the smallest weight steps in your gym. You do the
+workouts one after the other, without fixed days, so a week with fewer is no problem.
+
+![The page Plan with the next workout, each set drawn as a mountain](docs/screenshots/plan.png)
+
+Each mountain is one set, and its height is the weight. White on top means the same weight as last time, and
+yellow means more. The pale mountains behind are the other workouts of your plan. You can
+[open this page in the live demo](https://hevy2garmin-demo.gkos.dev/plan), where the person is invented.
+
+- **Weights.** They come from the last sets that you logged in Hevy.
+- **Time.** Each workout says how many minutes it takes with the warm-up and the rests. A shorter and a longer
+  version are one press away.
+- **Other sports.** Heavy leg work waits a day after a run or another sport for the legs, which is read from
+  your Garmin account.
+- **Rest.** After five weeks of training comes a lighter week.
+
+When you switch it on, the workouts stand in Hevy as routines, one for each kind of workout in three lengths.
+They get new weights after you train, when the [Hevy webhook](#syncing-on-a-hevy-webhook) or a scheduled sync
+calls your hevy2garmin, or when you open the page. A server that runs all the time can also look every few
+minutes, for example with `H2G_PLAN_EVERY_MINUTES=15`. Your own routines and your logged workouts are never
+changed.
+
 ## On your phone
 
 Your hevy2garmin can stand on the home screen of your phone. It opens like an app there, without the bars
 of the browser, and every button works. It is as new as your website, so there is nothing to install again.
 
-- **Android, in Chrome.** Open your hevy2garmin, touch the menu with the three dots, then **Install** (or
-  **Install and create shortcut**).
-- **iPhone, in Safari.** Open your hevy2garmin, touch **Share**, then **Add to Home Screen**.
+- **Android, in Chrome.** Open your hevy2garmin, touch the menu with the three dots, then **Add to Home
+  screen** and **Install**. In some versions of Chrome the menu itself says **Install**.
+- **iPhone, in Safari.** Open your hevy2garmin, touch the three dots, then **Share**, **More** and **Add to
+  Home Screen**. On an older iPhone, **Share** is in the bar itself.
+
+[Each step has a picture here](universal/INSTALL.md#the-home-screen).
 
 It can ask you to sign in one more time. The same steps stand in the settings of your hevy2garmin.
+
+There is also an app that you install from a file, for Android and with much more work for an iPhone.
+[INSTALL.md](universal/INSTALL.md) has the steps.
 
 ## Requirements
 
@@ -126,14 +157,14 @@ You're on the start page. Click **Sync now**, then **Send all that wait** to bac
 
 > **EU users:** If you see an upload consent error, go to [Garmin Connect Settings](https://connect.garmin.com/modern/settings) > scroll to **Data** > enable **Device Upload**. This is a one-time Garmin GDPR requirement.
 
-To keep future workouts syncing automatically, open **Settings**. It needs a GitHub token so it can schedule the job on your fork: create one with `repo` and `workflow` scopes [here](https://github.com/settings/tokens/new?scopes=repo,workflow&description=hevy2garmin) (set **Expiration** to **No expiration** so it doesn't stop later), paste it under **GitHub token**, switch **Sync by itself** on and click **Save settings**. It syncs new workouts every 2 hours.
+To keep future workouts syncing automatically, open **Settings**, switch **Sync by itself** on and click **Save settings**. From then on a timer on Vercel starts the sync every 2 hours, or as often as you choose there. It takes the workouts you finish from that moment. Older ones wait until you press **Sync now**. The free Vercel plan is enough, and you need no GitHub token for it.
 
 > **Sync timing:** hevy2garmin waits `sync.grace_period_minutes` (default 120)
 > after a workout ends before syncing it automatically, so your Garmin watch
 > activity can land first and it merges into one activity instead of creating a
-> duplicate. On Vercel the default cron runs once a day; if your plan allows,
-> lower the cron interval (e.g. every few hours) so recently-finished workouts
-> sync the same day. Manual "Sync now" always ignores the grace period.
+> duplicate. Manual "Sync now" always ignores the grace period.
+
+> **You used the older version with a GitHub token?** Then a workflow in your fork did the syncing. GitHub switches such a workflow off when a repository had no change for 60 days, and no page here told you. The timer on Vercel replaces it. Its first run goes on where the last automatic sync ended, and switches the workflow off with the token you saved, which is the same as **Disable workflow** on GitHub. **Settings** says on which day it did that. When the token is missing or no longer valid, the page says so and links to the switch. No workout is sent twice, because both ways note in your database which workout they take.
 
 **That's it.** Check [Garmin Connect](https://connect.garmin.com/modern/activities) to see your workouts with proper exercise names, sets, reps, and weights.
 
@@ -380,15 +411,13 @@ With Docker, put `H2G_BASE_PATH=/tools/hevy2garmin` in `.env` before `docker com
 
 The web app syncs when you press **Sync Now**, on its cron route, and on a Hevy webhook (`POST /api/cron/webhook` with `Authorization: Bearer <CRON_SECRET>`). The CLI is the other option: `hevy2garmin sync` from cron, with credentials saved by `hevy2garmin init`.
 
-The cron route is `GET /api/cron/sync` with the same bearer. Vercel calls it daily; a self-hosted box needs a scheduler of its own. The compose file above has one. With plain cron it is this line, with your secret written in place of `$CRON_SECRET`, because cron does not read `.env`:
+The cron route is `GET /api/cron/sync` with the same bearer. It is for a self-hosted box, which needs a scheduler of its own. On Vercel a timer in `web/vercel.json` calls `/api/scheduled-sync` instead. The compose file above has one. With plain cron it is this line, with your secret written in place of `$CRON_SECRET`, because cron does not read `.env`:
 
 ```bash
 0 */2 * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:8096/api/cron/sync
 ```
 
-Leave `GITHUB_PAT` and `GITHUB_REPO` unset on a self-hosted box. With both set, the route hands the run to the GitHub Actions workflow on your fork instead of syncing on the server.
-
-The dashboard's **Auto-sync** toggle and interval schedule that GitHub Actions workflow, so on a self-hosted box they change nothing. Set `H2G_SERVER_SYNC_SCHEDULE` to how often your scheduler runs, in words (`every 2 hours`): the dashboard and Settings then show that schedule in place of the toggle, the interval and the GitHub token, and **Sync all** says it runs on the server.
+The **Sync by itself** switch belongs to the timer on Vercel, so a self-hosted box does not show it. Set `H2G_SERVER_SYNC_SCHEDULE` to how often your scheduler runs, in words (`every 2 hours`), and Settings shows that instead.
 
 ### Syncing on a Hevy webhook
 
@@ -432,7 +461,7 @@ The paths inside the container are unchanged, so nothing needs moving.
 
 ### Vercel (fork-based deploy)
 
-The dashboard shows a banner when the original repo has changes your version doesn't have yet (set `H2G_UPDATE_CHECK=off` to turn it off). Its **Update now** button does what **Sync fork** does below, and needs the GitHub token saved in Settings.
+The dashboard shows a banner when the original repo has changes your version doesn't have yet (set `H2G_UPDATE_CHECK=off` to turn it off). Its **Update now** button does what **Sync fork** does below. It needs a GitHub token, which you create with the scopes `repo` and `workflow` [here](https://github.com/settings/tokens/new?scopes=repo,workflow&description=hevy2garmin) and save in Settings. Without one, follow the steps below.
 
 Your Vercel project is linked to your GitHub fork. To get the latest version:
 
@@ -660,4 +689,6 @@ DATABASE_URL=postgresql://user:pass@localhost:5432/hevy2garmin pytest tests/ -v
 
 ## License
 
-MIT
+GNU Affero General Public License, version 3 (`LICENSE`). You can use hevy2garmin for yourself in any way. If you change it and let other people use your version, also over a network, you give them its source.
+
+The gym planner contains parts of [Liftosaur](https://github.com/astashov/liftosaur), which has this licence, so hevy2garmin has it too. Every version before the planner stays under the MIT licence, and `LICENSE-MIT` is the notice for that code.

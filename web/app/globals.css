@@ -33,6 +33,8 @@
   --red-3: #ae1a12;
   --alarm: #ff8b7a;
   --cabin: #081038;
+  --far-1: #57bff8;
+  --far-2: #2a93dd;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -42,6 +44,8 @@
     --m1: #35b0f5;
     --m2: #66c7fb;
     --m3: #1e8ed2;
+    --far-1: #182675;
+    --far-2: #1f3590;
     --floor: #080d33;
     --floor-2: #111a50;
     --line: #2a3a94;

@@ -1,6 +1,6 @@
 /** What every page with a picture needs besides its workouts. */
+import { readAutoSync, readAutoSyncState } from "../auto-sync";
 import { loadDisplayZone } from "../display-time";
-import { ifNoTable } from "../missing-table";
 import type { Sql } from "../pending-store";
 import { serverSyncSchedule } from "../server-schedule";
 import { loadWeightUnit } from "../weight-unit-settings";
@@ -10,7 +10,7 @@ export interface SyncPlan {
   serverSchedule: string | null;
   enabled: boolean;
   intervalMinutes: number;
-  /** When the last sync ran, for the time of the next one. */
+  /** When the last automatic sync ran, for the time of the next one. */
   lastRun: string | null;
 }
 
@@ -20,16 +20,7 @@ export async function loadVoice(sql: Sql): Promise<Voice> {
 }
 
 export async function loadSyncPlan(sql: Sql): Promise<SyncPlan> {
-  const [config, log] = (await Promise.all([
-    sql`SELECT value FROM app_cache WHERE key = 'auto_sync' LIMIT 1`.catch(ifNoTable([] as Array<{ value: unknown }>)),
-    sql`SELECT time FROM sync_log ORDER BY id DESC LIMIT 1`.catch(ifNoTable([] as Array<{ time: string | Date | null }>)),
-  ])) as [Array<{ value: unknown }>, Array<{ time: string | Date | null }>];
-  const value = (config[0]?.value ?? {}) as { enabled?: unknown; interval_minutes?: unknown };
-  const time = log[0]?.time ? new Date(log[0].time) : null;
-  return {
-    serverSchedule: serverSyncSchedule(),
-    enabled: Boolean(value.enabled),
-    intervalMinutes: Number(value.interval_minutes) || 120,
-    lastRun: time && !Number.isNaN(time.getTime()) ? time.toISOString() : null,
-  };
+  const [setting, state] = await Promise.all([readAutoSync(sql), readAutoSyncState(sql)]);
+  // Only Vercel's timer reads the setting. On a server of your own without a named schedule nothing would come.
+  return { serverSchedule: serverSyncSchedule(), ...setting, enabled: setting.enabled && Boolean(process.env.VERCEL), lastRun: state.lastRun };
 }

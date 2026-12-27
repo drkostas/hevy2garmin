@@ -19,11 +19,9 @@
     "e2e:demo": "playwright test --config playwright.demo.config.ts"
   },
   "dependencies": {
-    "@types/libsodium-wrappers": "^0.7.14",
     "garmin-auth": "^0.9.0",
     "hash-wasm": "^4.12.0",
-    "hevy2garmin": "^0.25.0",
-    "libsodium-wrappers": "^0.8.4",
+    "hevy2garmin": "^0.26.0",
     "next": "^16.4.5",
     "pg": "^8.23.0",
     "postgres": "^3.4.9",

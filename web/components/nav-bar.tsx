@@ -8,6 +8,7 @@ import { withBasePath } from "@/lib/base-path";
 /** `also` are the pages without a word of their own in the menu. */
 const PAGES: Array<{ href: string; label: string; also?: string[] }> = [
   { href: "/dashboard", label: "Start" },
+  { href: "/plan", label: "Plan" },
   { href: "/workouts", label: "Workouts" },
   { href: "/routines", label: "Routines" },
   { href: "/mappings", label: "Exercises" },

@@ -9,12 +9,12 @@ import { acquireSyncLock } from "hevy2garmin";
 import { postgresLockBackend } from "@/lib/sync-lock-store";
 import { detectDuplicates, garminClient } from "@/lib/garmin-activities";
 import { getHevyClient } from "@/lib/hevy-sync";
-import { getGithubPat, getGithubRepo, triggerViaActions } from "@/lib/github";
 import { verifySession, SESSION_COOKIE, authEnabled } from "@/lib/auth";
 
 // Reads live Hevy + Postgres (and, on the live path, Garmin) at request time.
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 /**
  * POST /api/sync  —  batch sync of ALL candidates. DRY-RUN BY DEFAULT.
@@ -22,11 +22,10 @@ export const runtime = "nodejs";
  * Mirrors the Python dashboard's /api/sync:
  *   - dry-run (default): reports how many workouts WOULD sync, plus a preview of
  *     the next one — no upload, no DB write.
- *   - live (requires ?live=1 AND authorization): if GITHUB_PAT + GITHUB_REPO are
- *     set, triggers the sync GitHub Action via repository_dispatch (the deployed
- *     path — avoids the Vercel function timeout + browser-auth constraints);
- *     otherwise loops the tested single-workout engine (syncOneWorkout) up to a
- *     safety cap, aggregating the per-workout results.
+ *   - live (requires ?live=1 AND authorization): loops the tested single-workout
+ *     engine (syncOneWorkout) up to a safety cap, aggregating the per-workout
+ *     results. On Vercel it starts no further workout after 200 seconds, because
+ *     the host ends the request after 300, and `more` says that some still wait.
  *
  * A live upload fires only when BOTH the request asks for it (?live=1 / body
  * {live}) AND is authorized (h2g session cookie OR Bearer CRON_SECRET) — the
@@ -100,26 +99,6 @@ export async function POST(request: Request) {
     }
   }
 
-  // Live, deployed: hand off to the GitHub Action so the long browser-auth sync
-  // runs off the request path.
-  const pat = await getGithubPat(sql);   // Settings row first, GITHUB_PAT fallback (#458)
-  const repo = getGithubRepo();
-  if (pat && repo) {
-    try {
-      const ok = await triggerViaActions(pat, repo);
-      if (!ok) {
-        return NextResponse.json(
-          { error: "Failed to trigger the sync workflow." },
-          { status: 502 },
-        );
-      }
-      return NextResponse.json({ dryRun: false, mode: "dispatch", triggered: true });
-    } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      return NextResponse.json({ error }, { status: 502 });
-    }
-  }
-
   // Take the sync lock for the whole batch. The engine has shipped one since
   // #570 and nothing called it, so this route, the cron route and the
   // dashboard's per-workout loop could all run at once, each spending
@@ -140,11 +119,16 @@ export async function POST(request: Request) {
     );
   }
 
-  // Live, local/self-hosted: loop the tested single-workout engine.
+  const until = process.env.VERCEL ? Date.now() + 200_000 : Infinity;
+  let more = false;
   const runs: SyncOneResult[] = [];
   const seen = new Set<string>();
   try {
     for (let i = 0; i < CAP; i++) {
+      if (Date.now() >= until) {
+        more = true;
+        break;
+      }
       const r = await syncOneWorkout(sql, { dryRun: false });
       if (r.status === "none") break; // no candidates left
       // A workout already handled in this run came back: it is still pending (deferred), so
@@ -235,6 +219,7 @@ export async function POST(request: Request) {
     // Log-only: a non-zero count means past races left two Garmin
     // activities for one workout, and Settings can show which (#608).
     duplicates,
+    more,
     runs,
   });
 }

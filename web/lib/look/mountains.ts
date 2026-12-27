@@ -14,6 +14,8 @@ export interface DrawnSet {
   reps: number | null;
   /** Seconds, for a plank or a run. */
   secs: number | null;
+  /** More weight than the last time, in a plan. */
+  more?: boolean;
 }
 
 /** The largest value of each kind, so workouts in one picture share one scale. */
@@ -29,6 +31,7 @@ export interface Mountain {
   x: number;
   h: number;
   b: number;
+  more?: boolean;
 }
 
 type Point = readonly [number, number];
@@ -80,7 +83,7 @@ export function mountains(
   const step = (x1 - x0) / Math.max(1, sets.length);
   return sets.map((s, i) => {
     const h = height * (0.09 + 0.91 * share(s, scale));
-    return { e: s.e, x: x0 + (i + 0.5) * step, h, b: Math.min(step, 60) * 0.6 + h * slope };
+    return { ...(s.more && { more: true }), e: s.e, x: x0 + (i + 0.5) * step, h, b: Math.min(step, 60) * 0.6 + h * slope };
   });
 }
 
@@ -132,7 +135,8 @@ export function outlinePath(all: readonly Mountain[], base: number): string {
       if (x > Math.max(p.from, q.from) && x < Math.min(p.to, q.to)) turns.add(x);
     }
   });
-  const points = [...turns].sort((a, b) => a - b).map((x): Point => [x, base - at(x)]);
+  // The same place counted in two ways can differ in the last digit, and two such points would remove each other below.
+  const points = [...new Set([...turns].map((x) => +x.toFixed(3)))].sort((a, b) => a - b).map((x): Point => [x, base - at(x)]);
   // Points on a straight piece say nothing.
   const kept = points.filter((p, i) => {
     const [before, after] = [points[i - 1], points[i + 1]];

@@ -3,9 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 /**
  * Safety + behaviour tests for POST /api/sync (batch).
  *
- * The engine, auth, cookies and (for the dispatch path) global fetch are all
- * mocked, so no network/DB/Garmin is touched. We assert the dry-run/auth gate,
- * the GitHub-Actions dispatch path, and the inline loop's aggregation + cap.
+ * The engine, auth and cookies are all mocked, so no network/DB/Garmin is
+ * touched. We assert the dry-run/auth gate, and the inline loop's aggregation,
+ * cap and time limit.
  */
 
 const syncOneWorkout = vi.fn();
@@ -84,20 +84,36 @@ describe("POST /api/sync — batch", () => {
     expect(syncOneWorkout).not.toHaveBeenCalled();
   });
 
-  it("live + authorized + GITHUB_PAT/REPO → dispatches to Actions, no engine loop", async () => {
+  it("a saved GitHub token changes nothing, the sync runs here", async () => {
     authEnabled.mockReturnValue(false); // authorized
     process.env.GITHUB_PAT = "pat";
     process.env.GITHUB_REPO = "drkostas/hevy2garmin";
     const fetchMock = vi.fn(async (..._a: unknown[]) => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
+    syncOneWorkout.mockResolvedValueOnce({ status: "none", remaining: 0 });
     const res = await POST(req("http://h/api/sync?live=1", {}));
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(json.mode).toBe("dispatch");
-    expect(json.triggered).toBe(true);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/repos/drkostas/hevy2garmin/dispatches");
-    expect(syncOneWorkout).not.toHaveBeenCalled();
+    expect(json).toMatchObject({ mode: "inline", more: false });
+    expect(syncOneWorkout).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("on Vercel it starts no further workout after 200 seconds and says that some still wait", async () => {
+    authEnabled.mockReturnValue(false);
+    vi.stubEnv("VERCEL", "1");
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    let n = 0;
+    syncOneWorkout.mockImplementation(async () => {
+      now += 90_000;
+      n += 1;
+      return { status: "synced", remaining: 9 - n, workout: { hevy_id: `w${n}` } };
+    });
+    const json = await (await POST(req("http://h/api/sync?live=1", {}))).json();
+    clock.mockRestore();
+    vi.unstubAllEnvs();
+    expect(json).toMatchObject({ totalSynced: 3, more: true });
   });
 
   it("live + authorized + no PAT → inline loop until 'none', aggregates", async () => {

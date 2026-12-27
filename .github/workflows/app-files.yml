@@ -1,0 +1,218 @@
+name: app-files
+
+# Makes the two files that people install, an APK for Android and an IPA for the iPhone. It opens the APK on a
+# simulated Android phone and goes through the iPhone app on a simulated iPhone. A pull request keeps the
+# files for a week. Started by hand on main it signs the Android file with the key of this app and puts both
+# on a release, under the version in universal/app.json.
+on:
+  pull_request:
+    paths:
+      - "universal/**"
+      - "!universal/**/*.md"
+      - ".github/workflows/app-files.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-files-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: universal
+
+env:
+  # Android only installs an update that has the same key, so a file with another one must never go out.
+  # apksigner prints this number for every file, and people can compare it (INSTALL.md).
+  KEY: fecec8d60dc902aa7cd999406368b185ab73175b97223da8109f40d123d1349f
+
+jobs:
+  android:
+    name: The Android file
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: universal/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/version.mjs
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build it for the processors of phones
+        working-directory: universal/android
+        # Packed libraries halve the download. Android unpacks them when it installs the app, and then the app
+        # also starts on an Intel Chromebook, where React Native looks for them in the wrong folder of the file.
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -Pexpo.useLegacyPackaging=true --console=plain -q
+      - name: Sign it with the key of this app
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          # The password of the key store, a dot, and the key store in base64.
+          SIGNING: ${{ secrets.ANDROID_SIGNING }}
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          umask 077
+          base64 -d <<< "${SIGNING#*.}" > "$RUNNER_TEMP/key.p12"
+          PASS="${SIGNING%%.*}" "$tools/apksigner" sign --ks "$RUNNER_TEMP/key.p12" --ks-pass env:PASS "$apk"
+          rm "$RUNNER_TEMP/key.p12"
+          "$tools/apksigner" verify --print-certs "$apk" | tee certs.txt
+          grep -q "SHA-256 digest: $KEY\$" certs.txt
+          "$tools/zipalign" -c -P 16 4 "$apk"
+      - run: mv android/app/build/outputs/apk/release/app-release.apk "hevy2garmin-$(jq -r .expo.version app.json).apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-file
+          path: universal/hevy2garmin-*.apk
+          retention-days: 7
+
+  android-starts:
+    name: The Android file starts
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-file
+          path: universal/files
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          # This system image translates ARM programs, and the file has no others.
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          working-directory: universal
+          script: scripts/file-starts.sh files/hevy2garmin-*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-first-start
+          path: universal/pictures
+          retention-days: 7
+
+  iphone:
+    name: The iPhone file
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: universal/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/version.mjs
+      - run: npx expo prebuild --platform ios
+      - name: Build it without a signature
+        # The app that puts it on an iPhone signs it there, with the Apple account of whoever installs it.
+        run: |
+          xcodebuild -workspace ios/hevy2garmin.xcworkspace -scheme hevy2garmin -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/hevy2garmin.app Payload/
+          zip -qry "hevy2garmin-$(jq -r .expo.version app.json).ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphone-file
+          path: universal/hevy2garmin-*.ipa
+          retention-days: 7
+
+  iphone-pictures:
+    name: Pictures of the iPhone app
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      MAESTRO: 2.14.0
+      MAESTRO_SUM: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: universal/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx expo prebuild --platform ios
+      - name: Build it for a simulated iPhone
+        run: |
+          xcodebuild -workspace ios/hevy2garmin.xcworkspace -scheme hevy2garmin -configuration Release \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO -quiet
+      - name: Get the program that touches the screen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO/maestro.zip"
+          echo "$MAESTRO_SUM  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+      - name: Go through the app
+        run: |
+          node scripts/example-server.mjs > "$RUNNER_TEMP/server.log" 2>&1 &
+          phone=$(scripts/simulated-iphone.sh)
+          xcrun simctl install "$phone" build/Build/Products/Release-iphonesimulator/hevy2garmin.app
+          mkdir pictures
+          cd pictures
+          ../scripts/walk-iphone.sh "$phone"
+      - name: Say what the app asked
+        if: always()
+        run: cat "$RUNNER_TEMP/server.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-pictures
+          path: |
+            universal/pictures
+            ${{ runner.temp }}/maestro-out
+          retention-days: 7
+
+  release:
+    name: Both files on a release
+    needs: [android-starts, iphone, iphone-pictures]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-file"
+          merge-multiple: true
+          path: universal/files
+      - name: Write the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .expo.version app.json)
+          here="https://github.com/$GITHUB_REPOSITORY"
+          {
+            echo "The app for a phone. **The home screen is the easier way**, above all on an iPhone, and it is always as new as your website. [How to do that]($here#on-your-phone)."
+            echo
+            echo "- **hevy2garmin-$version.apk** is for Android."
+            echo "- **hevy2garmin-$version.ipa** is for an iPhone. It needs a computer and some patience."
+            echo
+            echo "[INSTALL.md]($here/blob/$GITHUB_SHA/universal/INSTALL.md) has the steps for both."
+            echo
+            echo '```'
+            (cd files && sha256sum hevy2garmin-*)
+            echo '```'
+          } > notes.md
+          gh release create "app-v$version" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "App $version" --notes-file notes.md --latest=false

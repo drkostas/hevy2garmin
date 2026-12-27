@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { acquireSyncLock } from "hevy2garmin";
 import { syncOneWorkout } from "@/lib/sync-one";
 import { getDb } from "@/lib/db";
+import { pushAfterWorkout } from "@/lib/gym-plan";
 import { bearerMatches } from "@/lib/bearer";
-import { getGithubPat, getGithubRepo, triggerViaActions } from "@/lib/github";
 import { postgresLockBackend } from "@/lib/sync-lock-store";
 import { startStagedSync, webhookRetryConfig, type AttemptOutcome } from "@/lib/webhook-retry";
 
@@ -22,9 +22,9 @@ export const runtime = "nodejs";
  *
  * After that, in order:
  *
- *   - GITHUB_PAT + GITHUB_REPO set: hand off to the GitHub Action.
  *   - On Vercel: run the single-workout engine once, inline, waiting out the
- *     grace period. The process stops at the response, so there is no later.
+ *     grace period. The process stops at the response, so there is no later, and
+ *     the timer sends what this run had to leave.
  *   - Anywhere else (a long-running `next start`): accept at once and run the
  *     staged merge-first sync in the background (see lib/webhook-retry.ts).
  */
@@ -67,20 +67,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
-  // Settings row first, GITHUB_PAT fallback (#458). The DB handle may be unavailable here; env still works.
-  let sqlForPat: ReturnType<typeof getDb> | null = null;
-  try { sqlForPat = getDb(); } catch { sqlForPat = null; }
-  const pat = await getGithubPat(sqlForPat);
-  const repo = getGithubRepo();
-  if (pat && repo) {
-    try {
-      const ok = await triggerViaActions(pat, repo);
-      return NextResponse.json({ ok, mode: "dispatch", triggered: ok }, { status: ok ? 200 : 502 });
-    } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      return NextResponse.json({ ok: false, error }, { status: 502 });
-    }
-  }
+  after(pushAfterWorkout); // the routines of the gym plan
 
   let sql: Sql;
   try {

@@ -31,7 +31,8 @@ export function getDb(): SqlTag {
     // old message demanded: Vercel Storage sets POSTGRES_URL (#615).
     throw new Error(`No Postgres connection string. Set one of: ${DATABASE_URL_HINT}`);
   }
-  const client = postgres(url, { prepare: false });
+  // The schema bootstrap makes Postgres say "already exists" for each table at every start, and that would hide a real problem in the log.
+  const client = postgres(url, { prepare: false, onnotice: () => {} });
 
   // Every query waits for the one-time schema bootstrap (#475), so the first
   // write on a fresh database cannot outrun the CREATE TABLE statements.

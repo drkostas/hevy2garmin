@@ -1,0 +1,89 @@
+# Goes through the iPhone app the way a person does, from the first start to the first sync, and keeps a
+# picture of each screen. .github/workflows/app-files.yml runs it on a simulated iPhone.
+appId: ${APP}
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Sign in"
+    timeout: 60000
+- takeScreenshot: 1-first-start
+- tapOn: "my-hevy2garmin.vercel.app"
+- inputText: "localhost:3472"
+# On a slow machine the keyboard of the first field can still be there, and then the password is typed into
+# nothing. A person touches the field again, and so does this.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: "Your password"
+          index: 1
+      - eraseText
+      - inputText: "wrong"
+      # iOS leaves a password and its keyboard out of every picture.
+      - takeScreenshot: 2-with-an-address
+      - pressKey: Enter
+      - extendedWaitUntil:
+          visible: "This is not the password of your hevy2garmin."
+          timeout: 20000
+- takeScreenshot: 3-wrong-password
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: "Your password"
+          index: 1
+      - eraseText
+      - inputText: "example"
+      - pressKey: Enter
+      - extendedWaitUntil:
+          visible: "Upper body did not reach Garmin"
+          timeout: 30000
+# iOS can offer to keep the password.
+- runFlow:
+    when:
+      visible: "Not Now"
+    commands:
+      - tapOn: "Not Now"
+- takeScreenshot: 4-start
+- tapOn: "Sync now"
+- extendedWaitUntil:
+    visible: "Send your workouts to Garmin"
+    timeout: 10000
+- takeScreenshot: 5-sync
+- tapOn: "Send all that wait"
+- extendedWaitUntil:
+    visible: "All caught up."
+    timeout: 20000
+- takeScreenshot: 6-sync-done
+- tapOn: "Close"
+- tapOn: "Workouts.*"
+- extendedWaitUntil:
+    visible: "What you lifted"
+    timeout: 20000
+- takeScreenshot: 7-workouts
+- tapOn: "Exercises.*"
+- extendedWaitUntil:
+    visible: "Your exercises"
+    timeout: 20000
+- takeScreenshot: 8-exercises
+- tapOn: "Settings.*"
+- extendedWaitUntil:
+    visible: "Hevy and Garmin are connected.*"
+    timeout: 20000
+- takeScreenshot: 9-settings
+# The sign-in outlives the app.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Upper body did not reach Garmin"
+    timeout: 60000
+- tapOn: "Settings.*"
+- scrollUntilVisible:
+    element: "Sign out"
+    direction: DOWN
+- tapOn: "Sign out"
+- extendedWaitUntil:
+    visible: "The address of your hevy2garmin"
+    timeout: 20000
+- takeScreenshot: 10-signed-out
