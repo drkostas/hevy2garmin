@@ -31,7 +31,7 @@ export default async function StartPage() {
     <Scene
       title={title}
       under={under}
-      action={<SyncNow ready={data.hevyConnected && data.garminConnected} waiting={data.waiting || null} onServer={data.plan.serverSchedule !== null} />}
+      action={<SyncNow ready={data.hevyConnected && data.garminConnected} waiting={data.waiting || null} />}
       picture={<Chain columns={columns} label={
             columns.length
               ? `${data.workouts.length} workouts as mountains. The height of a mountain is the heaviest set of an exercise.`

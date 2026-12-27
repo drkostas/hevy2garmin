@@ -46,18 +46,19 @@ describe("GET /api/cron/sync", () => {
     expect(later).toEqual([]);
   });
 
-  it("correct Bearer + GITHUB_PAT/REPO → dispatches, no engine loop", async () => {
+  it("a saved GitHub token changes nothing, the sync runs here", async () => {
     process.env.CRON_SECRET = "s3cret";
     process.env.GITHUB_PAT = "pat";
     process.env.GITHUB_REPO = "drkostas/hevy2garmin";
     const fetchMock = vi.fn(async (..._a: unknown[]) => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
+    syncOneWorkout.mockResolvedValueOnce({ status: "none" });
     const res = await GET(req({ authorization: "Bearer s3cret" }));
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(json.mode).toBe("dispatch");
-    expect(json.triggered).toBe(true);
-    expect(syncOneWorkout).not.toHaveBeenCalled();
+    expect(json.mode).toBe("inline");
+    expect(syncOneWorkout).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(later).toEqual([pushAfterWorkout]);
   });
 

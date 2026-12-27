@@ -87,7 +87,7 @@ const sessionsOf = (sql: Sql) => (process.env.H2G_SPORTS_DATABASE_URL ? recentSe
 
 export interface PlanView {
   unit: WeightUnit;
-  today: Today; next: number; minutes: number; /** The lengths to choose from. */ lengths: number[]; /** The one that needs no choice. */ usual: number; row: { name: string; last: string | null }[]; logAt: string | null; problem: Problem | null;
+  today: Today; next: number; minutes: number; /** The lengths to choose from. */ lengths: number[]; /** The one that needs no choice. */ usual: number; row: { name: string; last: string | null; /** What it has now, for its picture. */ lifts: Today["lifts"] }[]; logAt: string | null; problem: Problem | null;
   /** Set when a run or another sport moved the legs. `legs` is the workout that waits. */
   moved: { legs: number; did: string; minutes: number; at: string; until: string } | null;
   /** The runs could not be read, so the plan does not know about them. */
@@ -114,7 +114,7 @@ export function viewOf(routine: Plan, { log, at, problem }: Awaited<ReturnType<t
   const p = progress(routine, log), moved = legsLater(routine, log, sessions ?? [], now), next = moved?.workout ?? p.next, usual = usualOf(routine), minutes = options.minutes ?? usual;
   const workout = options.workout !== undefined && routine.workouts[options.workout] ? options.workout : next;
   return {
-    unit, lengths: lengthsOf(routine), usual, today: today(routine, log, { now, minutes, workout }), next, minutes, row: routine.workouts.map((w, i) => ({ name: w.name, last: p.last[i] ?? null })), logAt: at, problem,
+    unit, lengths: lengthsOf(routine), usual, today: today(routine, log, { now, minutes, workout }), next, minutes, row: routine.workouts.map((w, i) => ({ name: w.name, last: p.last[i] ?? null, lifts: today(routine, log, { now, minutes, workout: i }).lifts })), logAt: at, problem,
     moved: moved && { legs: p.next, did: didSport(moved.after.sport)!, minutes: Math.round((Date.parse(moved.after.end) - Date.parse(moved.after.start)) / 60_000), at: moved.after.start, until: moved.until }, noSports: sessions === null,
     hevy: hevyOf(state, slotsOf(routine, p).map((s) => s.title)),
   };

@@ -28,6 +28,20 @@ export function parseStartDate(value: unknown): Date | null {
 }
 
 /**
+ * Keep the workouts that ended after a moment. The automatic sync asks for this, so its first run does
+ * not send a back catalogue. A workout without a readable end is kept, for the reason given below.
+ */
+export function endedAfter<T>(workouts: readonly T[], moment: Date | null | undefined): T[] {
+  if (!moment) return [...workouts];
+  return workouts.filter((w) => {
+    const { end_time, start_time } = w as { end_time?: unknown; start_time?: unknown };
+    const raw = typeof end_time === "string" && end_time.trim() ? end_time : start_time;
+    const t = typeof raw === "string" ? new Date(raw).getTime() : NaN;
+    return Number.isNaN(t) || t > moment.getTime();
+  });
+}
+
+/**
  * Drop workouts that finished before the start date.
  *
  * A workout with no parseable start time is KEPT. Hiding something because its

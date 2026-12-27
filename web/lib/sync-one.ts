@@ -33,7 +33,7 @@ import { fetchAllWorkouts, type HevyWorkout } from "./hevy-sync";
 import { hrDepsFor } from "./hr-store";
 import { postgresSyncStore } from "./sync-store";
 import { loadSyncSettings, loadSyncStartDate } from "./sync-settings";
-import { parseStartDate, withinSyncWindow } from "./sync-window";
+import { endedAfter, parseStartDate, withinSyncWindow } from "./sync-window";
 import type { Sql } from "./pending-store";
 import { withGarminLocalDates } from "./garmin-local-dates";
 import { photoActivityId, syncWorkoutPhotos } from "./workout-photos";
@@ -49,6 +49,8 @@ export type {
 export { generateDescription } from "hevy2garmin";
 
 export interface SyncOneOptions extends EngineSyncOneOptions {
+  /** Look only at workouts that ended after this moment. The automatic sync sets it (lib/scheduled-sync.ts). */
+  endedAfter?: Date;
   /** Test seam: replace the Hevy fetch. Default: fetchAllWorkouts(). */
   fetchWorkouts?: () => Promise<HevyWorkout[]>;
   /** Test seam: replace the Garmin client. Default: getGarminClient(). */
@@ -122,8 +124,10 @@ function bindSync(sql: Sql, options: SyncOneOptions) {
         options.targetActivityId != null
           ? null
           : parseStartDate(await loadSyncStartDate(sql).catch(() => null));
-      const all = await fetchWorkouts(startDate);
-      const workouts = withinSyncWindow(all, startDate);
+      // No workout lasts a day, so paging back one more day finds every one that ended after the moment.
+      const dayBefore = options.endedAfter ? new Date(options.endedAfter.getTime() - 86_400_000) : null;
+      const all = await fetchWorkouts(dayBefore && (!startDate || dayBefore > startDate) ? dayBefore : startDate);
+      const workouts = endedAfter(withinSyncWindow(all, startDate), options.endedAfter);
       // The HR backup is looked up by id against everything fetched, not just
       // the window. With a start date the fetch stops near it, so older
       // workouts are absent here; they are not candidates, and a resync (the
@@ -162,7 +166,7 @@ export function listCandidates(sql: Sql, options: SyncOneOptions = {}) {
  * own, so every route gets them without having to remember to.
  */
 export async function syncOneWorkout(sql: Sql, options: SyncOneOptions = {}) {
-  const { fetchWorkouts: _f, garminClientFactory: _g, ...engineOptions } = options;
+  const { fetchWorkouts: _f, garminClientFactory: _g, endedAfter: _e, ...engineOptions } = options;
   const saved = await loadSyncSettings(sql);
   const { deps, seen, garminClient } = bindSync(sql, options);
   const result = await engineSyncOneWorkout(deps, {

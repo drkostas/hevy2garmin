@@ -3,14 +3,18 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { withBasePath } from "@/lib/base-path";
+import type { AutoSyncWords } from "@/lib/look/auto-sync-words";
 import { convertWeightEntry, weightFromKg, weightToKg, type WeightUnit } from "@/lib/weight-units";
 
 interface Props {
   /** A GitHub token is saved (platform_credentials 'github'); the value itself is never sent to the browser. */
   githubTokenSet?: boolean;
-  /** A self-hosted server's own sync schedule (lib/server-schedule.ts). When set, the
-      GitHub token and the auto-sync controls, which only drive GitHub Actions, are hidden. */
+  /** A self-hosted server's own sync schedule (lib/server-schedule.ts). It takes the place of the switch. */
   serverSchedule?: string | null;
+  /** Something calls /api/scheduled-sync here, which is Vercel's timer. Without it the switch would do nothing. */
+  hasTimer: boolean;
+  /** What the automatic sync did last (lib/look/auto-sync-words.ts). */
+  autoSyncSays: AutoSyncWords;
   autoSyncEnabled: boolean;
   autoSyncInterval: number;
   hrFusionEnabled: boolean;
@@ -58,7 +62,7 @@ function number(s: string): number | undefined {
 }
 
 /** One line of the settings: what it is, and the field with its value. */
-function Row({ label, hint, children }: { label: string; hint?: string; children: (id: string, hintId: string | undefined) => React.ReactNode }) {
+function Row({ label, hint, more, children }: { label: string; hint?: string; more?: React.ReactNode; children: (id: string, hintId: string | undefined) => React.ReactNode }) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   return (
@@ -72,13 +76,14 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
           {hint}
         </p>
       )}
+      {more}
     </div>
   );
 }
 
-function Switch({ label, hint, on, set }: { label: string; hint?: string; on: boolean; set: (v: boolean) => void }) {
+function Switch({ label, hint, more, on, set }: { label: string; hint?: string; more?: React.ReactNode; on: boolean; set: (v: boolean) => void }) {
   return (
-    <Row label={label} hint={hint}>
+    <Row label={label} hint={hint} more={more}>
       {(id, hintId) => <input type="checkbox" role="switch" id={id} aria-describedby={hintId} checked={on} onChange={(e) => set(e.target.checked)} className="switch" />}
     </Row>
   );
@@ -241,9 +246,27 @@ export function SettingsForm(p: Props) {
             <Row label="Sync by itself" hint={`This server syncs ${p.serverSchedule}, and each workout shortly after you finish it. The person who runs the server sets that.`}>
               {(id) => <output id={id} className="font-[650] text-hot">On</output>}
             </Row>
+          ) : !p.hasTimer ? (
+            <Row label="Sync by itself" hint="This server has no timer of its own. Let its scheduler call /api/cron/sync, and name the times in H2G_SERVER_SYNC_SCHEDULE. The README shows how.">
+              {(id) => <output id={id} className="font-[650]">Off</output>}
+            </Row>
           ) : (
             <>
-              <Switch label="Sync by itself" on={autoSync} set={setAutoSync} />
+              <Switch
+                label="Sync by itself"
+                hint={autoSync === p.autoSyncEnabled ? p.autoSyncSays.text : "Save to keep this."}
+                more={
+                  p.autoSyncSays.link && (
+                    <p className="pb-2">
+                      <a className="link" href={p.autoSyncSays.link.href} target="_blank" rel="noreferrer">
+                        {p.autoSyncSays.link.label}
+                      </a>
+                    </p>
+                  )
+                }
+                on={autoSync}
+                set={setAutoSync}
+              />
               <Pick label="How often" value={String(interval)} set={(v) => setIntervalMin(Number.parseInt(v, 10))} disabled={!autoSync} options={[...new Set([...INTERVALS, interval])].sort((a, b) => a - b).map((m) => ({ value: String(m), label: every(m) }))} />
             </>
           )}
@@ -252,7 +275,7 @@ export function SettingsForm(p: Props) {
             {(id, hintId) => <input id={id} aria-describedby={hintId} type="date" value={syncStartDate} onChange={(e) => setSyncStartDate(e.target.value)} className="cell" />}
           </Row>
           {!p.serverSchedule && (
-            <Row label="GitHub token" hint="A website on Vercel needs it to sync by itself. It needs the rights repo and workflow, and it stays in your own database.">
+            <Row label="GitHub token" hint="Only for Update now, which brings a new version into your copy on GitHub. It needs the rights repo and workflow, and it stays in your own database.">
               {(id, hintId) => (
                 <input id={id} aria-describedby={hintId} type="password" autoComplete="off" value={githubPat} onChange={(e) => setGithubPat(e.target.value)} placeholder={p.githubTokenSet ? "saved" : "none"} className="cell w-full" />
               )}

@@ -14,7 +14,7 @@ import type { Column, DrawnState } from "../../web/lib/look/drawings";
 function column(id: string, name: string, day: string, state: DrawnState, exercises: { reps: number; kg: number[] }[]): Column {
   const sets = exercises.flatMap((x, e) => x.kg.map((kg) => ({ e, kg, reps: x.reps, secs: null })));
   const lifted = sets.reduce((sum, s) => sum + s.kg * s.reps, 0);
-  const word = { garmin: "on Garmin", waits: "waits", failed: "not on Garmin", left: "left out", next: "in the calendar" }[state];
+  const word = { garmin: "on Garmin", waits: "waits", failed: "not on Garmin", left: "left out", next: "in the calendar", plan: "in your plan" }[state];
   return {
     id,
     href: state === "next" ? null : `/workouts/${id}`,
