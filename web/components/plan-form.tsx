@@ -23,7 +23,7 @@ function Step({ label, offered, unit, value, set }: { label: string; offered: nu
   return (
     <label className="flex min-h-[52px] items-center justify-between gap-4 py-1.5">
       <span>{label}</span>
-      <select value={value ?? ""} onChange={(e) => set(e.target.value ? Number(e.target.value) : null)} className="cell">
+      <select value={value ?? ""} onChange={(e) => set(e.target.value ? Number(e.target.value) : null)} className="cell shrink-0">
         <option value="">I do not know</option>
         {offered.map((x) => <option key={x} value={x}>{x} {unit}</option>)}
       </select>
