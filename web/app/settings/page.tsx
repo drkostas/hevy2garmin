@@ -5,6 +5,7 @@ import { IntentLink } from "@/components/intent-link";
 import { KeptSets } from "@/components/kept-sets";
 import { CableCar } from "@/components/look/pictures";
 import { NoDatabase, Nothing, Part, Scene } from "@/components/look/scene";
+import { OnYourPhone } from "@/components/on-your-phone";
 import { ScanDuplicates } from "@/components/scan-duplicates";
 import { SessionsCard } from "@/components/sessions-card";
 import { SettingsForm } from "@/components/settings-form";
@@ -200,7 +201,7 @@ export default async function SettingsPage() {
   return (
     <Scene
       title="Settings"
-      under={both ? "Your workouts travel from Hevy to Garmin" : `${hevy ? "Garmin is" : garmin ? "Hevy is" : "Hevy and Garmin are"} not connected yet`}
+      under={both ? "Your workouts travel from Hevy to Garmin." : `${hevy ? "Garmin is" : garmin ? "Hevy is" : "Hevy and Garmin are"} not connected yet.`}
       action={
         !both && (
           <span className="first">
@@ -272,6 +273,8 @@ export default async function SettingsPage() {
           </ul>
         )}
       </Part>
+
+      <OnYourPhone />
 
       <Part title="Old syncs">{data.syncs.length === 0 ? <Nothing>No sync ran yet.</Nothing> : <OldSyncs syncs={data.syncs} zone={zone} />}</Part>
 

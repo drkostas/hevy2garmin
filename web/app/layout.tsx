@@ -13,6 +13,9 @@ const archivo = localFont({ src: "./fonts/archivo.woff2", variable: "--font-arch
 export const metadata: Metadata = {
   title: "hevy2garmin",
   description: "Sync your Hevy workouts to Garmin Connect",
+  // On the home screen of an iPhone it opens without the bars of the browser.
+  appleWebApp: { capable: true, title: "hevy2garmin" },
+  icons: { apple: withBasePath("/icons/apple-180.png") },
 };
 
 /**
