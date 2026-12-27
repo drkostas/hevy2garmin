@@ -144,8 +144,6 @@ jobs:
       MAESTRO: 2.14.0
       MAESTRO_SUM: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
       MAESTRO_CLI_NO_ANALYTICS: "1"
-      # Milliseconds. A busy machine sometimes needs longer than it gets without this.
-      MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
