@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.png" width="100%" alt="hevy2garmin">
+  <img src="docs/images/banner.png" width="100%" alt="A phone with four sets checked in Hevy, and a watch that shows them as mountains. Your Hevy workouts on Garmin, with every set and your heart rate.">
 </p>
 
 <h1 align="center">hevy2garmin</h1>
