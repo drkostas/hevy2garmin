@@ -69,6 +69,9 @@ of the browser, and every button works. It is as new as your website, so there i
 
 It can ask you to sign in one more time. The same steps stand in the settings of your hevy2garmin.
 
+There is also an app that you install from a file, for Android and with much more work for an iPhone.
+[INSTALL.md](universal/INSTALL.md) has the steps.
+
 ## Requirements
 
 - **[Hevy Pro](https://hevyapp.com) subscription** (required for API access)

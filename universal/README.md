@@ -6,7 +6,8 @@ change on the website, which a button in the settings opens.
 
 **You probably want the website on your home screen instead.** It
 [takes a minute](../README.md#on-your-phone), it does all that the website does, and it is always as new
-as your website. The app is for people who want an app all the same.
+as your website. The app is for people who want an app all the same, and [INSTALL.md](INSTALL.md) has the
+steps to install it.
 
 It is an [Expo](https://expo.dev) app for Android and iOS.
 
