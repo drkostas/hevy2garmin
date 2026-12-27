@@ -17,10 +17,13 @@ import { exercisesUnder, loadMappings, peaksOf } from "./exercises-page";
 import { loadSyncPlan, loadVoice } from "./page-data";
 import { loadStart } from "./start-page";
 import { startWords } from "./start-words";
+import { wayWords, type WayWords } from "./way-picture";
 import { nextSync } from "./words";
 import { loadOne, oneView, type OneView } from "./workout-page";
 import { countFacts, lineOf, LISTED, loadAllWorkouts, towersOf } from "./workouts-page";
 
+/** How many exercises of Hevy come with a name of Garmin. */
+const BUILTIN = Object.keys(HEVY_TO_GARMIN).length;
 /** The most columns in a picture of the app. */
 const DRAWN = 7;
 
@@ -38,6 +41,8 @@ export interface PhoneStart extends Screen {
   /** From the oldest to the ones ahead. */
   columns: Column[];
   newest: string | null;
+  /** What stands under the picture that shows how a workout gets to Garmin. */
+  way: WayWords & { after: string };
 }
 
 export interface PhoneWorkouts extends Screen {
@@ -77,7 +82,16 @@ async function start(): Promise<PhoneStart> {
   if (data.dbDown) throw new NoAnswer();
   const { title, under } = startWords(data);
   const columns = columnsOf(data.workouts, data.planned, data.voice);
-  return { title, under: data.dbConfigured ? inApp(under) : NO_DATABASE, columns: split(columns, DRAWN).shown, newest: data.workouts[0]?.id ?? null };
+  return {
+    title,
+    under: data.dbConfigured ? inApp(under) : NO_DATABASE,
+    columns: split(columns, DRAWN).shown,
+    newest: data.workouts[0]?.id ?? null,
+    way: {
+      ...wayWords(BUILTIN, true),
+      after: "On the website you choose the names that it does not know, and you can switch the heart rate off.",
+    },
+  };
 }
 
 async function workouts(): Promise<PhoneWorkouts> {
@@ -121,7 +135,7 @@ async function exercises(): Promise<PhoneExercises> {
     under: exercisesUnder(peaks),
     peaks,
     own: data.custom.map((m) => ({ name: m.hevy_name, value: garminExercise(m.category, m.subcategory) })),
-    builtin: Object.keys(HEVY_TO_GARMIN).length,
+    builtin: BUILTIN,
   };
 }
 

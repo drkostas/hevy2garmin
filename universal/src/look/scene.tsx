@@ -1,5 +1,6 @@
 import { StatusBar } from "expo-status-bar";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { useRef, useState } from "react";
+import { Pressable, RefreshControl, ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Fact, Reading } from "../lib/api";
 import { usePalette } from "./palette";
@@ -7,6 +8,8 @@ import { Value, Words } from "./words";
 
 /** The free part at the left and the right of a page. */
 export const EDGE = 24;
+/** So much of the end of a page has to stand on the screen before it counts as seen. */
+const SEEN = 160;
 
 interface SceneProps {
   title: string;
@@ -15,19 +18,33 @@ interface SceneProps {
   before?: React.ReactNode;
   picture?: React.ReactNode;
   children?: React.ReactNode;
+  /** The end of the page. It hears whether it stands on the screen, so it can rest while it does not. */
+  foot?: (seen: boolean) => React.ReactNode;
   reading?: Pick<Reading<unknown>, "asking" | "again" | "data">;
 }
 
 /** The frame of every screen: the sky with its title and picture, and the floor under it. */
-export function Scene({ title, under, before, picture, children, reading }: SceneProps) {
+export function Scene({ title, under, before, picture, children, foot, reading }: SceneProps) {
   const palette = usePalette();
   const { top } = useSafeAreaInsets();
+  const [seen, setSeen] = useState(false);
+  const place = useRef({ scrolled: 0, screen: 0, from: Infinity, to: 0 });
+  const look = (now: Partial<typeof place.current>) => {
+    Object.assign(place.current, now);
+    const { scrolled, screen, from, to } = place.current;
+    setSeen(scrolled + screen > from + SEEN && scrolled < to - SEEN);
+  };
   return (
     <View style={{ flex: 1, backgroundColor: palette.floor }}>
       <StatusBar style={palette.ink === "#081038" ? "dark" : "light"} />
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ flexGrow: 1 }}
+        {...(foot && {
+          scrollEventThrottle: 100,
+          onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => look({ scrolled: e.nativeEvent.contentOffset.y }),
+          onLayout: (e: LayoutChangeEvent) => look({ screen: e.nativeEvent.layout.height }),
+        })}
         refreshControl={
           reading ? <RefreshControl refreshing={reading.asking && reading.data !== null} onRefresh={reading.again} tintColor={palette.ink} colors={[palette.m1]} progressViewOffset={top} /> : undefined
         }
@@ -48,7 +65,12 @@ export function Scene({ title, under, before, picture, children, reading }: Scen
           </View>
           {picture}
         </View>
-        <View style={{ flex: 1, paddingBottom: 40 }}>{children}</View>
+        <View style={{ flex: 1, paddingBottom: foot ? 0 : 40 }}>{children}</View>
+        {foot ? (
+          <View style={{ paddingBottom: 40 }} onLayout={({ nativeEvent: { layout } }) => look({ from: layout.y, to: layout.y + layout.height })}>
+            {foot(seen)}
+          </View>
+        ) : null}
       </ScrollView>
       {/* The clock and the battery stay readable when the page moves under them. */}
       <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: top, backgroundColor: palette.sky }} />

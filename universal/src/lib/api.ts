@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { Column, DrawnState, ExercisePeak } from "../../../web/lib/look/drawings";
 import type { DrawnSet } from "../../../web/lib/look/mountains";
+import type { WayWords } from "../../../web/lib/look/way-picture";
 import { errorText } from "./error-text";
 
 /**
@@ -26,6 +27,8 @@ export interface StartData {
   /** From the oldest to the ones ahead. */
   columns: Column[];
   newest: string | null;
+  /** What stands under the picture that shows how a workout gets to Garmin. */
+  way: WayWords & { after: string };
 }
 
 export interface ListedWorkout {

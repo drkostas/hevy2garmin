@@ -1,16 +1,18 @@
-import { useRouter, type Href } from "expo-router";
+import { useIsFocused, useRouter, type Href } from "expo-router";
 import { View } from "react-native";
 import { split, type Column } from "../../../../web/lib/look/drawings";
 import { useScreen, type StartData } from "../../lib/api";
 import { Chain } from "../../look/pictures";
 import { usePalette } from "../../look/palette";
 import { EDGE, OldAnswer, Row, Scene, Waiting } from "../../look/scene";
+import { Way } from "../../look/way";
 
-/** The workouts as a chain of mountains, and the same ones in words. */
+/** The workouts as a chain of mountains, the same ones in words, and how each of them gets to Garmin. */
 export default function StartScreen() {
   const reading = useScreen<StartData>("start");
   const router = useRouter();
   const palette = usePalette();
+  const focused = useIsFocused();
   const { data, error } = reading;
   if (!data) return <Waiting name="Your workouts" reading={reading} />;
 
@@ -29,7 +31,7 @@ export default function StartScreen() {
     />
   );
   return (
-    <Scene title={data.title} under={data.under} picture={<Chain columns={data.columns} />} reading={reading}>
+    <Scene title={data.title} under={data.under} picture={<Chain columns={data.columns} />} foot={(seen) => <Way words={data.way} playing={seen && focused} />} reading={reading}>
       <OldAnswer error={error} />
       <View style={{ paddingHorizontal: EDGE, paddingTop: 12 }}>
         {ahead.map(row)}

@@ -48,6 +48,22 @@ const start = {
   under: "The workout is safe in Hevy, and nothing is lost. Touch the red mountain's name to see what went wrong.",
   columns,
   newest: "example-1",
+  way: {
+    title: "How a workout gets to Garmin",
+    steps: [
+      { title: "You finish a workout in Hevy", text: "Every set becomes a mountain, and more weight makes it higher." },
+      { title: "hevy2garmin fetches it", text: "It does that on its schedule, or when you press Sync now on the website." },
+      { title: "The exercises get Garmin's names", text: "It knows 438 names from Hevy." },
+      { title: "Heart rate and calories come in", text: "Your watch has the heart rate, and hevy2garmin counts the calories from it. Without one it takes 90 beats a minute." },
+      { title: "hevy2garmin puts it on Garmin", text: "There the workout gets its snow." },
+    ],
+    states: [
+      { state: "waits", text: "Yellow means that it waits in Hevy." },
+      { state: "garmin", text: "Snow means that it is on Garmin." },
+      { state: "failed", text: "Red means that it did not arrive. Open it on the website and send it again." },
+    ],
+    after: "On the website you choose the names that it does not know, and you can switch the heart rate off.",
+  },
 } satisfies StartData;
 
 const workouts = {
