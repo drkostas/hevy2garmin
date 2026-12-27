@@ -1,5 +1,11 @@
 {
-  "crons": [
-    { "path": "/api/cron/sync", "schedule": "0 8 * * *" }
-  ]
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/scheduled-sync/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "sync": { "schedule": "*/30 * * * *", "function": "api/scheduled-sync" }
+  }
 }

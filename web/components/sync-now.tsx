@@ -14,12 +14,14 @@ interface OneResult extends SyncOneLike {
 
 /** What /api/sync says. */
 interface AllResult {
-  mode?: "preview" | "dispatch" | "inline";
+  mode?: "preview" | "inline";
   candidates?: number;
   totalSynced?: number;
   totalSkipped?: number;
   totalDeferred?: number;
   totalError?: number;
+  /** Time ran out on the server, and some workouts still wait. */
+  more?: boolean;
   error?: string;
 }
 
@@ -53,7 +55,7 @@ type Busy = null | "all" | "one" | "look" | "server";
  * without sending, or let the server send them. A sync writes to Garmin, so the button opens a
  * box that says what will happen, and the box holds the button that starts it.
  */
-export function SyncNow({ ready, waiting = null, onServer = false }: { ready: boolean; waiting?: number | null; onServer?: boolean }) {
+export function SyncNow({ ready, waiting = null }: { ready: boolean; waiting?: number | null }) {
   const router = useRouter();
   const box = useRef<HTMLDialogElement>(null);
   const stop = useRef(false);
@@ -125,11 +127,11 @@ export function SyncNow({ ready, waiting = null, onServer = false }: { ready: bo
     run("server", async () => {
       const { ok, status, data } = await post<AllResult>("/api/sync?live=1", { live: 1 });
       if (!ok) throw new Error(data.error ?? `Request failed (${status}).`);
-      if (data.mode === "dispatch") setSaid(["GitHub sends them now. They arrive in a few minutes, and you can close this page."]);
-      else {
-        const left = (data.totalSkipped ?? 0) + (data.totalDeferred ?? 0);
-        setSaid([`${data.totalSynced ?? 0} sent${left ? `, ${left} left out` : ""}${data.totalError ? `, ${data.totalError} did not arrive` : ""}.`]);
-      }
+      const left = (data.totalSkipped ?? 0) + (data.totalDeferred ?? 0);
+      setSaid([
+        `${data.totalSynced ?? 0} sent${left ? `, ${left} left out` : ""}${data.totalError ? `, ${data.totalError} did not arrive` : ""}.`,
+        ...(data.more ? ["Some still wait, because the server had no time left. Press it again for the rest."] : []),
+      ]);
       router.refresh();
     });
 
@@ -202,7 +204,7 @@ export function SyncNow({ ready, waiting = null, onServer = false }: { ready: bo
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t-[1.5px] border-line pt-5">
           <button type="button" className="link cursor-pointer disabled:opacity-55" disabled={busy !== null} onClick={sendOnServer}>
-            {busy === "server" ? "Starting…" : onServer ? "Let the server send them" : "Let GitHub send them"}
+            {busy === "server" ? "Sending…" : "Let the server send them"}
           </button>
           <button type="button" className="link cursor-pointer disabled:opacity-55" disabled={busy !== null} onClick={() => box.current?.close()}>
             Close
