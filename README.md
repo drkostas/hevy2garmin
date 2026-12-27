@@ -60,6 +60,17 @@ light or dark like your device.
 These are from the [live demo](https://hevy2garmin-demo.gkos.dev), so they show the
 current dashboard with sample data.
 
+## On your phone
+
+Your hevy2garmin can stand on the home screen of your phone. It opens like an app there, without the bars
+of the browser, and every button works. It is as new as your website, so there is nothing to install again.
+
+- **Android, in Chrome.** Open your hevy2garmin, touch the menu with the three dots, then **Install** (or
+  **Install and create shortcut**).
+- **iPhone, in Safari.** Open your hevy2garmin, touch **Share**, then **Add to Home Screen**.
+
+It can ask you to sign in one more time. The same steps stand in the settings of your hevy2garmin.
+
 ## Requirements
 
 - **[Hevy Pro](https://hevyapp.com) subscription** (required for API access)

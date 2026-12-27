@@ -294,6 +294,12 @@ input.cell::-webkit-inner-spin-button {
     background: linear-gradient(var(--sky) 236px, var(--floor) 236px);
   }
 }
+/* What is only for somebody in a browser. From the home screen of a phone the website opens without one. */
+@media (display-mode: standalone) {
+  .in-browser {
+    display: none;
+  }
+}
 .rows > * + * {
   border-top: 1.5px solid var(--line);
 }
