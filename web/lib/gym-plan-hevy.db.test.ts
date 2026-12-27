@@ -11,6 +11,8 @@ const url = process.env.TEST_DATABASE_URL, SCHEMA = "gym_plan_hevy_test";
 const held = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("./db", () => ({ getDb: () => held.db }));
 vi.mock("./hevy-sync", () => ({ resolveHevyKey: async () => "invented-key" }));
+const sports = vi.hoisted(() => ({ now: [] as { sport: string; start: string; end: string }[] | null }));
+vi.mock("./sport-sessions", async (real) => ({ ...(await real<object>()), recentSessions: async () => sports.now }));
 
 const lift = (name: string, title: string) => ({ name, title, sets: 3, reps: [8, 12], rest: 90, warmup: [] });
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
@@ -32,6 +34,7 @@ describe.skipIf(!url)("the routines in Hevy", () => {
   afterEach(() => vi.restoreAllMocks());
   afterAll(async () => { await db.unsafe(`DROP SCHEMA ${SCHEMA} CASCADE`); await db.end(); });
   beforeEach(async () => {
+    sports.now = [];
     await db`DELETE FROM app_cache`; await db`DELETE FROM hevy_workouts`;
     await put("gym_plan", plan); await put("gym_hevy", { on: false });
     await put("workout_sets", { read_at: new Date().toISOString() }); // read a moment ago, so nothing asks Hevy
@@ -104,5 +107,22 @@ describe.skipIf(!url)("the routines in Hevy", () => {
     create.mockImplementation(good);
     expect(await pushNext()).toBe(true);
     expect([inHevy.size, (await loadPlan())!.hevy!.failed]).toEqual([6, false]);
+  });
+
+  it("lets the legs wait after a run, on the page and in the note, and only there", async () => {
+    await keepWorkouts(db as unknown as Sql, [did("w1", daysAgo(3), "Bench Press (Barbell)")]);
+    expect((await loadPlan())!).toMatchObject({ next: 1, moved: null, noSports: false }); // the squat day
+    const start = new Date(Date.now() - 4 * 3_600_000).toISOString(), end = new Date(Date.parse(start) + 40 * 60_000).toISOString();
+    sports.now = [{ sport: "trail_running", start, end }];
+    expect((await loadPlan())!).toMatchObject({ next: 2, today: { name: "Pull" }, moved: { legs: 1, did: "ran", minutes: 40, at: start, until: new Date(Date.parse(end) + 86_400_000).toISOString() } });
+    expect((await loadPlan({ workout: 1 }))!.today.name).toBe("Squat day"); // the user can still choose it
+    await pushNext();
+    const notes = (t: string) => [...inHevy.values()].find((r) => r.title === t)!.notes;
+    expect(notes("Legs 45 min")).toMatch(/^You ran, so do another workout before this one until \d+ \w+ at \d\d:\d\d\. Squat day, about/);
+    expect(notes("Upper 45 min")).toMatch(/^Pull, about/);
+    sports.now = null; // the weights still go to Hevy, and the page says what it does not know
+    expect(await pushNext()).toBe(true);
+    expect(notes("Legs 45 min")).toMatch(/^Squat day, about/);
+    expect((await loadPlan())!).toMatchObject({ next: 1, moved: null, noSports: true });
   });
 });

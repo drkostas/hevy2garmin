@@ -15,8 +15,7 @@ export const USUAL = LENGTHS[1];
 /** The kind of a plan that names no kinds. Hevy's own Trainer has a section called Next Workout, so this name stays away from it. */
 const ONE_KIND = "My gym plan";
 
-/** `group` is the kind of a workout, for example "Legs". The user can do the same kind twice in a row. */
-export type Plan = Omit<Routine, "workouts"> & { workouts: (Routine["workouts"][number] & { group?: string })[] };
+export type Plan = Routine;
 
 export interface Slot { title: string; workout: number; minutes: number }
 
@@ -51,13 +50,13 @@ export function slotsOf(plan: Plan, p: { next: number; last: (string | null)[] }
   return [...oldest].flatMap(([kind, workout]) => LENGTHS.map((minutes) => ({ title: `${kind} ${minutes} min`, workout, minutes })));
 }
 
-/** The workout in Hevy's shape. Throws when Hevy's id of an exercise is not known, because a routine with a missing exercise looks complete. */
-export function toHevy(title: string, day: Today, ids: ReadonlyMap<string, string>) {
+/** The workout in Hevy's shape. `wait` is a sentence for heavy leg work shortly after a run. Throws when Hevy's id of an exercise is not known, because a routine with a missing exercise looks complete. */
+export function toHevy(title: string, day: Today, ids: ReadonlyMap<string, string>, wait: string | null = null) {
   const easy = !!day.lighter && !day.lighter.skipped;
   return {
     routine: {
       title, folder_id: null,
-      notes: `${day.name}, about ${day.minutes} minutes.${day.leftOut.length ? ` Left out for the time: ${day.leftOut.join(", ")}.` : ""}${easy ? " Lighter week, with fewer sets and the same weights." : ""} This routine changes after you do it.`,
+      notes: `${wait ? `${wait} ` : ""}${day.name}, about ${day.minutes} minutes.${day.leftOut.length ? ` Left out for the time: ${day.leftOut.join(", ")}.` : ""}${easy ? " Lighter week, with fewer sets and the same weights." : ""} This routine changes after you do it.`,
       exercises: day.lifts.map((l) => {
         const id = ids.get(l.title);
         if (!id) throw new Error(`Hevy has no exercise ${l.title}.`);

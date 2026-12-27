@@ -10,6 +10,7 @@ import { demoMode } from "@/lib/demo";
 import { loadDisplayZone } from "@/lib/display-time";
 import { loadPlan, pushNext, type PlanView } from "@/lib/gym-plan";
 import { LENGTHS, USUAL } from "@/lib/hevy-next";
+import { untilText } from "@/lib/sport-sessions";
 import type { DrawnSet } from "@/lib/look/mountains";
 
 type Lift = PlanView["today"]["lifts"][number];
@@ -91,6 +92,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         {view.hevy?.failed && <Notice>Hevy did not take the newest weights yet. The page tries again by itself.</Notice>}
         {view.hevy && view.hevy.gone.length > 0 && <Notice>You deleted {view.hevy.gone.join(", ")} in Hevy, so that stays deleted. <PlanRestore /></Notice>}
         {today.leftOut.length > 0 && <Notice>Not enough time for {today.leftOut.join(" and ")}. Your plan stays as it is.</Notice>}
+        {view.noSports && <Notice>Your runs could not be read, so the plan does not know about them now.</Notice>}
+        {view.moved && isNext && (
+          <div className="max-w-[66ch]">
+            <h2 className="part text-hot">Your legs can wait</h2>
+            <p className="mt-2">You {view.moved.did} for {view.moved.minutes} minutes on {date.format(new Date(view.moved.at))}. Legs are weaker in the hours after that, so another workout comes first until {untilText(view.moved.until, zone)}. <IntentLink href={href(view.moved.legs, minutes)} className="link font-[650]">Train the legs anyway</IntentLink></p>
+          </div>
+        )}
         {today.lighter && (
           <div className="max-w-[66ch]">
             <h2 className="part text-hot">{today.lighter.skipped ? "You train as usual this week" : `Lighter week until ${date.format(new Date(today.lighter.last))}`}</h2>

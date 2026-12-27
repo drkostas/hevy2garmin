@@ -6,10 +6,12 @@
  * app_cache: `gym_plan` holds the plan, `gym_hevy` the routines in Hevy and `hevy_exercises` Hevy's ids of the exercises.
  */
 import { HevyAuthError, HevyClient } from "hevy2garmin";
-import { progress, replaceLift, replacements, swapReasons, takeLighter, today, type HevyWorkout, type Lift, type SwapReason, type Today } from "hevy2garmin/planner";
+import { isHard, legsLater, progress, replaceLift, replacements, rulesWith, swapReasons, takeLighter, today, type HevyWorkout, type Lift, type SwapReason, type Today } from "hevy2garmin/planner";
 import { getDb } from "./db";
 import { sendSlot, slotsOf, toHevy, USUAL, type NextState, type Plan, type SlotState } from "./hevy-next";
 import { resolveHevyKey } from "./hevy-sync";
+import { loadDisplayZone } from "./display-time";
+import { didSport, recentSessions, untilText } from "./sport-sessions";
 import { loadSetsState, readWorkoutsStep, type WorkoutReader } from "./workout-sets";
 
 const hevy = (key: string) => new HevyClient(key, undefined, { callDelayMs: 150 });
@@ -78,6 +80,10 @@ async function loadLog(sql: Sql, plan: Plan): Promise<{ log: HevyWorkout[]; at: 
 
 export interface PlanView {
   today: Today; next: number; minutes: number; row: { name: string; last: string | null }[]; logAt: string | null; problem: Problem | null;
+  /** Set when a run or another sport moved the legs. `legs` is the workout that waits. */
+  moved: { legs: number; did: string; minutes: number; at: string; until: string } | null;
+  /** The runs could not be read, so the plan does not know about them. */
+  noSports: boolean;
   /** The routines in Hevy, or null when this is not switched on. */
   hevy: { ready: string[]; gone: string[]; failed: boolean } | null;
 }
@@ -91,10 +97,12 @@ function hevyOf(state: NextState | null, titles: string[]): PlanView["hevy"] {
 export async function loadPlan(options: { minutes?: number; workout?: number } = {}): Promise<PlanView | null> {
   const sql = getDb(), [routine, state] = await Promise.all([read<Plan>(sql, "gym_plan"), read<NextState>(sql, "gym_hevy")]);
   if (!routine) return null;
-  const { log, at, problem } = await loadLog(sql, routine), p = progress(routine, log), minutes = options.minutes ?? USUAL;
-  const workout = options.workout !== undefined && routine.workouts[options.workout] ? options.workout : p.next;
+  const [{ log, at, problem }, sessions] = await Promise.all([loadLog(sql, routine), recentSessions()]), now = new Date().toISOString();
+  const p = progress(routine, log), moved = legsLater(routine, log, sessions ?? [], now), next = moved?.workout ?? p.next, minutes = options.minutes ?? USUAL;
+  const workout = options.workout !== undefined && routine.workouts[options.workout] ? options.workout : next;
   return {
-    today: today(routine, log, { now: new Date().toISOString(), minutes, workout }), next: p.next, minutes, row: routine.workouts.map((w, i) => ({ name: w.name, last: p.last[i] ?? null })), logAt: at, problem,
+    today: today(routine, log, { now, minutes, workout }), next, minutes, row: routine.workouts.map((w, i) => ({ name: w.name, last: p.last[i] ?? null })), logAt: at, problem,
+    moved: moved && { legs: p.next, did: didSport(moved.after.sport)!, minutes: Math.round((Date.parse(moved.after.end) - Date.parse(moved.after.start)) / 60_000), at: moved.after.start, until: moved.until }, noSports: sessions === null,
     hevy: hevyOf(state, slotsOf(routine, p).map((s) => s.title)),
   };
 }
@@ -128,13 +136,16 @@ export const pushNext = (): Promise<boolean> => inTurn(async () => {
     if (!routine || !key) return false;
     const { log, problem } = await loadLog(sql, routine);
     if (problem) return false; // an old log can name a workout that is already done
-    const now = new Date().toISOString(), client = hevy(key);
+    const now = new Date().toISOString(), client = hevy(key), sessions = await recentSessions();
+    // The new weights matter more than the note about a run, so they go to Hevy also when the runs could not be read.
+    const moved = legsLater(routine, log, sessions ?? [], now), rules = rulesWith(routine.rules);
+    const wait = moved && `You ${didSport(moved.after.sport)}, so do another workout before this one until ${untilText(moved.until, await loadDisplayZone(sql))}.`;
     const days = slotsOf(routine, progress(routine, log)).map((s) => ({ ...s, day: today(routine, log, { now, minutes: s.minutes, workout: s.workout }) }));
     const ids = await exerciseIds(sql, client, days.flatMap((d) => d.day.lifts.map((l) => l.title)));
     // Hevy puts a new routine above the older ones, so the last one is made first.
     for (const { title, day } of days.reverse()) {
       const keep = (s: SlotState) => save({ ...latest, routines: { ...latest.routines, [title]: s } });
-      const old = latest.routines?.[title] ?? {}, done = await sendSlot(client, old, toHevy(title, day, ids), keep);
+      const old = latest.routines?.[title] ?? {}, done = await sendSlot(client, old, toHevy(title, day, ids, day.lifts.some((l) => isHard(l.name, rules)) ? wait : null), keep);
       if (done !== old) await keep(done);
     }
     if (latest.failed) await save({ ...latest, failed: undefined });
