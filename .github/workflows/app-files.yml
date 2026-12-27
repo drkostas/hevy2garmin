@@ -144,7 +144,6 @@ jobs:
       MAESTRO: 2.14.0
       MAESTRO_SUM: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
       MAESTRO_CLI_NO_ANALYTICS: "1"
-      MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000" # milliseconds, because a busy machine of GitHub needs more than the usual two minutes
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -169,10 +168,9 @@ jobs:
           node scripts/example-server.mjs > "$RUNNER_TEMP/server.log" 2>&1 &
           phone=$(scripts/simulated-iphone.sh)
           xcrun simctl install "$phone" build/Build/Products/Release-iphonesimulator/hevy2garmin.app
-          app=$(jq -r .expo.ios.bundleIdentifier app.json)
           mkdir pictures
           cd pictures
-          maestro --device "$phone" test -e APP="$app" --test-output-dir "$RUNNER_TEMP/maestro-out" ../e2e/iphone.yaml
+          ../scripts/walk-iphone.sh "$phone"
       - name: Say what the app asked
         if: always()
         run: cat "$RUNNER_TEMP/server.log"
