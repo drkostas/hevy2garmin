@@ -157,6 +157,6 @@ export const screens = [
 ];
 
 /** One round of the moving picture takes 18 seconds. In the pictures above it stands still. */
-export const films = [{ name: "8-the-way-to-garmin", tab: "Start", shows: ["Upper body did not reach Garmin"], swipes: 1, seconds: 22 }];
+export const films = [{ name: "8-the-way-to-garmin", tab: "Start", shows: ["Upper body did not reach Garmin"], swipes: 3, seconds: 22 }];
 
 export const failing = { name: "7-error", shows: ["No answer from your server"] };

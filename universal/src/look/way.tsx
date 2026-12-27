@@ -99,6 +99,9 @@ function Moving({ part, from, k, playing }: { part: Part; from: readonly [number
   );
 }
 
+/** The height of a drawing on the screen. Rounded down, or a line of sky shows under the mountains. */
+const tall = (h: number, k: number) => Math.floor(h * k);
+
 /** The picture while it moves. A narrow screen follows the cable car through it. */
 function Stage({ playing }: { playing: boolean }) {
   const { width } = useWindowDimensions();
@@ -107,7 +110,7 @@ function Stage({ playing }: { playing: boolean }) {
   const k = wide / WIDE;
   const camera = useMove("camera", playing, k, width / 2);
   return (
-    <View style={{ height: HIGH * k, overflow: "hidden" }}>
+    <View style={{ height: tall(HIGH, k), overflow: "hidden" }}>
       <Animated.View style={[{ position: "absolute", top: 0, left: room ? (width - wide) / 2 : 0, width: wide, height: HIGH * k }, !room && camera]}>
         <Shapes of={STANDS} box={ALL} k={k} />
         {PARTS.map((p) => <Moving key={p.move} part={p} from={[0, 0]} k={k} playing={playing} />)}
@@ -129,7 +132,7 @@ function Still() {
     const wide = Math.min(room ? WIDE : 520, width);
     const k = wide / box[2];
     return (
-      <View key={box[0]} style={{ alignSelf: "center", width: wide, height: box[3] * k, overflow: "hidden", borderBottomWidth: room ? 0 : 8, borderBottomColor: palette.floor, boxSizing: "content-box" }}>
+      <View key={box[0]} style={{ alignSelf: "center", width: wide, height: tall(box[3], k), overflow: "hidden", borderBottomWidth: room ? 0 : 8, borderBottomColor: palette.floor, boxSizing: "content-box" }}>
         <Shapes of={STILL} box={box} k={k} />
       </View>
     );
