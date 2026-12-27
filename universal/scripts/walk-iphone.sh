@@ -1,14 +1,15 @@
 #!/bin/bash
 # Goes through the app on the simulated iPhone $1 for .github/workflows/app-files.yml. Runs in the folder for the pictures.
 #
-# Maestro first puts a program on the phone that touches the screen. Sometimes that program never answers, and then
-# a longer wait does not help (it once took all of five minutes), while a good start needs less than two. So this
-# starts again, and only for that one message. Every other failure is one of the app and counts at once.
+# Maestro first puts a program on the phone that touches the screen. A good start takes up to three and a half
+# minutes on GitHub's machines. Sometimes the program never answers, and then a longer wait does not help (five
+# minutes were not enough twice). So this starts the phone again, and only for that one message. Every other
+# failure is one of the app and counts at once.
 set -uo pipefail
 
 app=$(jq -r .expo.ios.bundleIdentifier ../app.json)
 log=$(mktemp)
-export MAESTRO_DRIVER_STARTUP_TIMEOUT=150000
+export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000
 for try in 1 2 3; do
   maestro --device "$1" test -e APP="$app" --test-output-dir "$RUNNER_TEMP/maestro-out" ../e2e/iphone.yaml 2>&1 | tee "$log"
   code=${PIPESTATUS[0]}
