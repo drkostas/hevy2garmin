@@ -3,6 +3,9 @@
 # app-files.yml runs it, because an app can build and install and still stop at its first start.
 set -euo pipefail
 
+# A message of the simulated phone about another app, such as "Pixel Launcher isn't responding", covers our page
+# and fails this check. A crash of our own app still fails it, because then the page never comes.
+adb shell settings put global hide_error_dialogs 1
 adb install "$1"
 app=$(jq -r .expo.android.package app.json)
 adb logcat -c

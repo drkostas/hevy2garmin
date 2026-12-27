@@ -5,8 +5,8 @@
  */
 import { IntentLink } from "@/components/intent-link";
 import type { DrawnState } from "@/lib/drawn-workouts";
-import { cableDrawing, chainDrawing, cloudDrawing, oneDrawing, peaksDrawing, split, towerOf, type Column, type Drawing, type ExercisePeak, type Paint, type Weather } from "@/lib/look/drawings";
-import { hill, mountains, outlinePath, share, type DrawnSet, type Scale } from "@/lib/look/mountains";
+import { cableDrawing, chainDrawing, cloudDrawing, oneDrawing, peaksDrawing, range, split, towerOf, type Column, type Drawing, type ExercisePeak, type Paint, type Weather } from "@/lib/look/drawings";
+import { hill, mountains, outlinePath, scaleOf, share, type DrawnSet, type Scale } from "@/lib/look/mountains";
 
 const css = (paint: Paint | "none"): string => (paint === "none" ? "none" : `var(--${paint})`);
 
@@ -251,8 +251,8 @@ export function TowersWords({ columns }: { columns: readonly Column[] }) {
   );
 }
 
-function OneDrawing({ sets, state, wide, value, cloud }: { sets: DrawnSet[]; state: DrawnState; wide: boolean; value: string | null; cloud?: Weather }) {
-  const drawing = oneDrawing(sets, state, wide);
+function OneDrawing({ sets, state, wide, value, cloud, behind }: { behind?: DrawnSet[][]; sets: DrawnSet[]; state: DrawnState; wide: boolean; value: string | null; cloud?: Weather }) {
+  const drawing = oneDrawing(sets, state, wide, undefined, behind);
   const { left, up } = drawing.top;
   return (
     <div className={`relative mt-6 ${wide ? "h-[clamp(280px,48svh,560px)] max-lg:hidden" : "h-[clamp(240px,38svh,340px)] lg:hidden"}`}>
@@ -272,12 +272,23 @@ function OneDrawing({ sets, state, wide, value, cloud }: { sets: DrawnSet[]; sta
 }
 
 /** One workout. Every mountain is a set, from the first to the last. */
-export function OneWorkout({ sets, state, value, label, cloud }: { sets: DrawnSet[]; state: DrawnState; value: string | null; label: string; cloud?: Weather }) {
+export function OneWorkout({ sets, state, value, label, cloud, behind }: { behind?: DrawnSet[][]; sets: DrawnSet[]; state: DrawnState; value: string | null; label: string; cloud?: Weather }) {
   return (
     <div role="img" aria-label={label} className="relative overflow-x-clip">
-      <OneDrawing sets={sets} state={state} value={value} cloud={cloud} wide />
-      <OneDrawing sets={sets} state={state} value={value} cloud={cloud} wide={false} />
+      <OneDrawing sets={sets} state={state} value={value} cloud={cloud} behind={behind} wide />
+      <OneDrawing sets={sets} state={state} value={value} cloud={cloud} behind={behind} wide={false} />
     </div>
+  );
+}
+
+/** A few sets as small mountains on the dark floor, in the light blues of the night. */
+export function SmallRange({ sets, className }: { sets: DrawnSet[]; className: string }) {
+  const [w, h] = [sets.length * 44 + 26, 84];
+  const all = mountains(sets, { x0: 13, x1: w - 13, height: h * 0.98, slope: 0.12, scale: scaleOf([sets]) });
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={`block ${className}`} style={{ "--m1": "#35b0f5", "--m2": "#66c7fb", "--m3": "#1e8ed2" } as React.CSSProperties} aria-hidden="true">
+      {range(all, h, "plan").map((s, i) => <path key={i} d={s.d} fill={css(s.fill)} />)}
+    </svg>
   );
 }
 

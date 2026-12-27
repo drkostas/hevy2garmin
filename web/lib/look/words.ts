@@ -77,6 +77,7 @@ export const STATE_WORD: Record<DrawnState, string> = {
   failed: "not on Garmin",
   left: "left out",
   next: "in the calendar",
+  plan: "in your plan",
 };
 
 /**

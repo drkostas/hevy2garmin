@@ -64,6 +64,12 @@ The page **Plan** makes two to six workouts from five questions. You say how oft
 you want to train more, which exercises you do not want, and the smallest weight steps in your gym. You do the
 workouts one after the other, without fixed days, so a week with fewer is no problem.
 
+![The page Plan with the next workout, each set drawn as a mountain](docs/screenshots/plan.png)
+
+Each mountain is one set, and its height is the weight. White on top means the same weight as last time, and
+yellow means more. The pale mountains behind are the other workouts of your plan. You can
+[open this page in the live demo](https://hevy2garmin-demo.gkos.dev/plan), where the person is invented.
+
 - **Weights.** They come from the last sets that you logged in Hevy.
 - **Time.** Each workout says how many minutes it takes with the warm-up and the rests. A shorter and a longer
   version are one press away.

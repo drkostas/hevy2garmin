@@ -7,7 +7,7 @@
  * A picture has a fixed size, `box`, and is stretched to the place it gets. Nothing with a round
  * shape or with letters stands inside one. Those are laid over it.
  */
-import { highest, hill, mountainPath, mountains, outlinePath, platesOf, scaleOf, snowPath, type DrawnSet, type Mountain, type Scale } from "./mountains";
+import { highest, hill, mountainPath, mountains, outlinePath, platesOf, scaleOf, share as at, snowPath, type DrawnSet, type Mountain, type Scale } from "./mountains";
 
 /**
  * garmin   it is on Garmin, and its mountains have snow
@@ -15,11 +15,12 @@ import { highest, hill, mountainPath, mountains, outlinePath, platesOf, scaleOf,
  * failed   an upload went wrong and somebody has to decide
  * left     the user left it out
  * next     a routine in Garmin's calendar
+ * plan     a workout of the gym plan: snow where the weight is the one of last time, yellow where it is more
  */
-export type DrawnState = "garmin" | "waits" | "failed" | "left" | "next";
+export type DrawnState = "garmin" | "waits" | "failed" | "left" | "next" | "plan";
 
 /** The colours of globals.css that a picture uses. */
-export type Paint = "m1" | "m2" | "m3" | "hot" | "hot-2" | "hot-3" | "red" | "red-2" | "red-3" | "snow" | "sky" | "ink" | "next" | "cabin";
+export type Paint = "m1" | "m2" | "m3" | "hot" | "hot-2" | "hot-3" | "red" | "red-2" | "red-3" | "far-1" | "far-2" | "snow" | "sky" | "ink" | "next" | "cabin";
 
 export interface Shape {
   d: string;
@@ -73,6 +74,7 @@ const PAINT: Record<DrawnState, Paint[]> = {
   failed: ["red", "red-2", "red-3"],
   left: BLUE,
   next: BLUE,
+  plan: BLUE,
 };
 
 /** Mountains from the highest to the lowest, so the lower ones stand in front. */
@@ -82,7 +84,7 @@ export function range(all: readonly Mountain[], base: number, state: DrawnState)
     .sort((a, b) => b.h - a.h)
     .flatMap((m): Shape[] => [
       { d: mountainPath(m, base), fill: colours[m.e % colours.length] },
-      ...(state === "garmin" ? [{ d: snowPath(m, base), fill: "snow" as const }] : []),
+      ...(state === "garmin" || state === "plan" ? [{ d: snowPath(m, base), fill: m.more ? ("hot" as const) : ("snow" as const) }] : []),
     ]);
 }
 
@@ -122,8 +124,19 @@ export function chainDrawing(columns: readonly Column[], wide: boolean): Drawing
   return { box: [places * w, height], shapes, past, places };
 }
 
+/** The other workouts of a plan, pale and far away behind this one, each with a scale of its own. */
+function far(behind: readonly DrawnSet[][], { x0, x1, height }: { x0: number; x1: number; height: number }, base: number, wide: boolean): Shape[] {
+  const layers = [0.94, 0.66];
+  return layers.flatMap((share, i): Shape[] => {
+    const sets = behind.filter((_, j) => j % layers.length === i).flatMap((all) => { const scale = scaleOf([all]); return highest(all, scale).map((s): DrawnSet => ({ e: s.e, kg: 100 * at(s, scale), reps: null, secs: null })); });
+    if (!sets.length) return [];
+    const all = mountains(sets, { x0: x0 - (x1 - x0) * 0.05, x1: x1 + (x1 - x0) * 0.05, height: height * share, slope: wide ? 0.4 : 0.17, scale: { kg: 100, reps: 0, secs: 0 } });
+    return [{ d: outlinePath(all, base) + "Z", fill: i ? "far-2" : "far-1" }];
+  });
+}
+
 /** One workout, a mountain for each set from the first to the last. `top` is the highest point as shares of the box. */
-export function oneDrawing(sets: DrawnSet[], state: DrawnState, wide: boolean, scale: Scale = scaleOf([sets])): Drawing & { top: { left: number; up: number } } {
+export function oneDrawing(sets: DrawnSet[], state: DrawnState, wide: boolean, scale: Scale = scaleOf([sets]), behind: readonly DrawnSet[][] = []): Drawing & { top: { left: number; up: number } } {
   const [w, height] = wide ? [1440, 440] : [390, 330];
   const at = { x0: wide ? 60 : 10, x1: wide ? 1380 : 380, height: height * 0.95 };
   const all = sets.length ? mountains(sets, { ...at, slope: wide ? 0.32 : 0.14, scale }) : hill(at);
@@ -131,7 +144,7 @@ export function oneDrawing(sets: DrawnSet[], state: DrawnState, wide: boolean, s
   return {
     box: [w, height],
     // On its own page a workout that waits keeps its blue. The cloud over it says that the snow is still to come.
-    shapes: state === "next" ? [{ d: outlinePath(all, height), fill: "none", stroke: "next", width: 3 }] : range(all, height, state === "waits" ? "left" : state),
+    shapes: state === "next" ? [{ d: outlinePath(all, height), fill: "none", stroke: "next", width: 3 }] : [...far(behind, at, height, wide), ...range(all, height, state === "waits" ? "left" : state)],
     top: { left: top.x / w, up: top.h / height },
   };
 }

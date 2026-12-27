@@ -23,6 +23,8 @@ export const DAY = {
   "red-3": "#ae1a12",
   alarm: "#ff8b7a",
   cabin: "#081038",
+  "far-1": "#57bff8",
+  "far-2": "#2a93dd",
 };
 
 export type Palette = Record<keyof typeof DAY, string>;
@@ -41,4 +43,6 @@ export const NIGHT: Palette = {
   red: "#ff5a47",
   "red-2": "#ff7e6e",
   "red-3": "#db3a28",
+  "far-1": "#182675",
+  "far-2": "#1f3590",
 };
