@@ -6,6 +6,11 @@ export class HevyAuthError extends Error {
   constructor(msg: string) { super(msg); this.name = "HevyAuthError"; }
 }
 
+/** Hevy answered with a status that is no success. */
+export class HevyHttpError extends Error {
+  constructor(readonly status: number, msg: string) { super(msg); this.name = "HevyHttpError"; }
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -92,17 +97,16 @@ export class HevyClient {
   }
 
   /**
-   * Replace a workout on Hevy (PUT /v1/workouts/{id}) with `body`, which is `{ workout: {...} }` in
-   * Hevy's shape. Same handling as a read: 401/403 throws HevyAuthError, 429 and 5xx are retried
-   * with backoff, any other failure throws with the status.
+   * One write. 401/403 throws HevyAuthError, 429 is retried with backoff, any other failure throws
+   * HevyHttpError. A 5xx is retried for PUT only: after a POST nobody knows whether Hevy created
+   * something, and a second POST would create it twice.
    */
-  async updateWorkout<T = any>(workoutId: string, body: unknown): Promise<T> {
-    const url = `${this.baseUrl}/workouts/${encodeURIComponent(workoutId)}`;
-    const retryStatus = new Set([429, 500, 502, 503, 504]);
+  private async send<T = any>(method: "POST" | "PUT", path: string, body: unknown): Promise<T> {
+    const retryStatus = new Set(method === "PUT" ? [429, 500, 502, 503, 504] : [429]);
     let res!: Response;
     for (let attempt = 0; attempt < 5; attempt++) {
-      res = await this.fetchImpl(url, {
-        method: "PUT",
+      res = await this.fetchImpl(`${this.baseUrl}${path}`, {
+        method,
         headers: { ...this.credential, "Accept": "application/json", "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
@@ -112,10 +116,27 @@ export class HevyClient {
       if (retryStatus.has(res.status)) { await sleep(this.retryBackoffMs * (attempt + 1)); continue; }
       break;
     }
-    if (!res.ok) throw new Error(`Hevy PUT /v1/workouts/${workoutId} → ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
+    if (!res.ok) throw new HevyHttpError(res.status, `Hevy ${method} /v1${path} → ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
     await sleep(this.callDelayMs);
     const text = await res.text();
     return (text ? JSON.parse(text) : {}) as T;
+  }
+
+  /** Replace a workout on Hevy (PUT /v1/workouts/{id}) with `body`, which is `{ workout: {...} }` in Hevy's shape. */
+  updateWorkout<T = any>(workoutId: string, body: unknown): Promise<T> {
+    return this.send("PUT", `/workouts/${encodeURIComponent(workoutId)}`, body);
+  }
+  /** Create a routine (POST /v1/routines) from `{ routine: {...} }` in Hevy's shape. Hevy has no call that deletes one. */
+  createRoutine<T = any>(body: unknown): Promise<T> {
+    return this.send("POST", "/routines", body);
+  }
+  /** Replace a routine (PUT /v1/routines/{id}). A HevyHttpError with status 404 means that the user deleted it. */
+  updateRoutine<T = any>(routineId: string, body: unknown): Promise<T> {
+    return this.send("PUT", `/routines/${encodeURIComponent(routineId)}`, body);
+  }
+  /** One page of the exercises that Hevy knows, the user's own ones included. `pageSize` is at most 100. */
+  getExerciseTemplates(page = 1, pageSize = 100): Promise<{ exercise_templates?: any[]; page_count?: number }> {
+    return this.get("/exercise_templates", { page, pageSize });
   }
 
   async getWorkoutCount(): Promise<number> {

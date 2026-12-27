@@ -660,4 +660,6 @@ DATABASE_URL=postgresql://user:pass@localhost:5432/hevy2garmin pytest tests/ -v
 
 ## License
 
-MIT
+GNU Affero General Public License, version 3 (`LICENSE`). You can use hevy2garmin for yourself in any way. If you change it and let other people use your version, also over a network, you give them its source.
+
+The gym planner contains parts of [Liftosaur](https://github.com/astashov/liftosaur), which has this licence, so hevy2garmin has it too. Every version before the planner stays under the MIT licence, and `LICENSE-MIT` is the notice for that code.

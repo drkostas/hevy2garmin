@@ -1,6 +1,6 @@
 {
   "name": "hevy2garmin",
-  "version": "0.25.0",
+  "version": "0.26.0",
   "description": "Sync Hevy workouts to Garmin Connect (TypeScript). FIT generation, exercise mapping, and upload. The TS twin of the Python hevy2garmin.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -57,25 +57,34 @@
       "types": "./dist/routines/index.d.ts",
       "default": "./dist/routines/index.js"
     },
+    "./planner": {
+      "types": "./dist/planner.d.ts",
+      "import": "./dist/machobrace/index.mjs",
+      "default": "./dist/planner.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/bring-planner.mjs",
     "test": "vitest run",
     "clean": "rm -rf dist",
     "prepack": "npm run clean && npm run build"
   },
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
     "url": "github:drkostas/hevy2garmin",
     "directory": "typescript"
   },
   "dependencies": {
-    "@garmin/fitsdk": "^21.0.0"
+    "@garmin/fitsdk": "^21.0.0",
+    "@lezer/common": "^1.5.7",
+    "@lezer/lr": "^1.4.14",
+    "highs": "^1.16.1",
+    "valibot": "^1.6.0"
   },
   "peerDependencies": {
     "garmin-auth": ">=0.1.0 <1.0.0",
@@ -93,6 +102,7 @@
     "@types/node": "^22.12.0",
     "@types/pg": "8.20.0",
     "garmin-auth": "^0.3.0",
+    "machobrace": "https://github.com/drkostas/machobrace/releases/download/v0.2.0/machobrace-0.2.0.tgz",
     "pg": "8.22.0",
     "postgres": "3.4.9",
     "typescript": "^5.6.0",
