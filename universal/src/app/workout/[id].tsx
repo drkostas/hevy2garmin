@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { Linking, Pressable, View } from "react-native";
-import { API_BASE, useScreen, type WorkoutData } from "../../lib/api";
+import { useScreen, type WorkoutData } from "../../lib/api";
+import { useServer } from "../../lib/server";
 import { HeartLine, OneWorkout } from "../../look/pictures";
 import { usePalette } from "../../look/palette";
 import { EDGE, Facts, OldAnswer, Part, Scene, Waiting } from "../../look/scene";
@@ -27,6 +28,7 @@ export default function WorkoutScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
   const reading = useScreen<WorkoutData>(`workout?id=${encodeURIComponent(id)}`);
   const palette = usePalette();
+  const { base } = useServer();
   const { data, error } = reading;
   if (!data) return <Waiting name="Workout" reading={reading} before={<Back />} />;
 
@@ -77,7 +79,7 @@ export default function WorkoutScreen() {
         </Part>
       ) : null}
       <Part title="On the website" under="You can send it again, leave it out or take it off Garmin there.">
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(`${API_BASE}/workouts/${encodeURIComponent(id)}`)} style={{ alignSelf: "flex-start", minHeight: 48, justifyContent: "center" }}>
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(`${base}/workouts/${encodeURIComponent(id)}`)} style={{ alignSelf: "flex-start", minHeight: 48, justifyContent: "center" }}>
           <Words color={palette.on} style={{ textDecorationLine: "underline" }}>
             Open this workout on the website
           </Words>

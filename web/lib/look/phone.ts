@@ -41,6 +41,7 @@ export interface PhoneStart extends Screen {
   /** From the oldest to the ones ahead. */
   columns: Column[];
   newest: string | null;
+  sync: { connected: boolean; waiting: number };
   /** What stands under the picture that shows how a workout gets to Garmin. */
   way: WayWords & { after: string };
 }
@@ -73,8 +74,6 @@ export interface PhoneSettings extends Screen {
 /** The database did not answer, as opposed to answering with nothing. */
 export class NoAnswer extends Error {}
 
-/** The app only reads, so the sentences that ask for a button name the place where the button is. */
-const inApp = (text: string): string => text.replace("Press Sync now to send it.", "Press Sync now on the website to send it.");
 const NO_DATABASE = "No database is configured on the server (DATABASE_URL is unset), so nothing can be shown.";
 
 async function start(): Promise<PhoneStart> {
@@ -84,9 +83,10 @@ async function start(): Promise<PhoneStart> {
   const columns = columnsOf(data.workouts, data.planned, data.voice);
   return {
     title,
-    under: data.dbConfigured ? inApp(under) : NO_DATABASE,
+    under: data.dbConfigured ? under : NO_DATABASE,
     columns: split(columns, DRAWN).shown,
     newest: data.workouts[0]?.id ?? null,
+    sync: { connected: data.hevyConnected && data.garminConnected, waiting: data.waiting },
     way: {
       ...wayWords(BUILTIN, true),
       after: "On the website you choose the names that it does not know, and you can switch the heart rate off.",
@@ -158,7 +158,7 @@ async function settings(): Promise<PhoneSettings> {
     return { ...words(false, false, ""), under: NO_DATABASE };
   }
   const [hevy, garmin, plan, { timeZone }] = await Promise.all([loadHevyConnection(sql), loadGarminConnection(sql), loadSyncPlan(sql), loadVoice(sql)]);
-  return words(hevy.connected, garmin.connected, inApp(nextSync({ ...plan, timeZone }).sentence));
+  return words(hevy.connected, garmin.connected, nextSync({ ...plan, timeZone }).sentence);
 }
 
 export const SCREENS = { start, workouts, exercises, settings } as const;

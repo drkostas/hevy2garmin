@@ -6,6 +6,7 @@ import {
   loopPercent,
   errorHint,
   errorText,
+  sendAll,
   type LoopState,
 } from "./sync-loop";
 
@@ -129,5 +130,53 @@ describe("errorText", () => {
 
   it("falls back to the hint when there is no message", () => {
     expect(errorText("generic", null)).toBe(errorHint("generic"));
+  });
+});
+
+describe("sendAll", () => {
+  /** Answers one after the other, and what was asked. */
+  const server = (...said: Array<{ status: number; data: unknown } | Error>) => {
+    const asked: Array<[string, object]> = [];
+    const post = async (path: string, body: object) => {
+      asked.push([path, body]);
+      const next = path.startsWith("/api/sync-one") ? said.shift() : { status: 200, data: { ok: true } };
+      if (next instanceof Error) throw next;
+      return next ?? { status: 200, data: { status: "none" } };
+    };
+    return { post, asked };
+  };
+  const sent = (remaining: number, title: string) => ({ status: 200, data: { status: "synced", remaining, workout: { title } } });
+
+  it("sends one after the other, shows each step and writes one row for all", async () => {
+    const { post, asked } = server(sent(1, "Push A"), sent(0, "Pull A"));
+    const shown: LoopState[] = [];
+    const end = await sendAll({ post, show: (s) => shown.push(s), stopped: () => false });
+    expect(end).toMatchObject({ synced: 2, remaining: 0, done: true, message: "All caught up." });
+    expect(shown.map((s) => s.synced)).toEqual([0, 1, 2, 2]);
+    expect(asked.map(([path]) => path)).toEqual(["/api/sync-one?live=1&batch=1", "/api/sync-one?live=1&batch=1", "/api/sync-run"]);
+    expect(asked.at(-1)?.[1]).toEqual({ synced: 2, skipped: 0, failed: 0 });
+  });
+
+  it("stops before the next one when it is asked to", async () => {
+    let stop = false;
+    const { post, asked } = server(sent(5, "Push A"), sent(4, "Pull A"));
+    const end = await sendAll({ post, show: (s) => (stop = s.synced === 1), stopped: () => stop });
+    expect(end.message).toBe("Stopped after 1. The others still wait.");
+    expect(asked).toHaveLength(2);
+  });
+
+  it("ends with the reason when the network or the answer is broken", async () => {
+    const cut = server(sent(5, "Push A"), new Error("Network request failed"));
+    expect(await sendAll({ post: cut.post, show: () => {}, stopped: () => false })).toMatchObject({ synced: 1, errorKind: "generic", message: "Network request failed" });
+    expect(cut.asked.at(-1)).toEqual(["/api/sync-run", { synced: 1, skipped: 0, failed: 1 }]);
+    const empty = server({ status: 502, data: null });
+    expect(await sendAll({ post: empty.post, show: () => {}, stopped: () => false })).toMatchObject({ errorKind: "generic", message: "Sync failed (502)." });
+  });
+
+  it("does not go on for ever with a server that never says none", async () => {
+    let asked = 0;
+    const post = async () => (asked++, { status: 200, data: { status: "synced", remaining: 1 } });
+    expect((await sendAll({ post, show: () => {}, stopped: () => false })).synced).toBe(500);
+    expect(asked).toBe(501);
   });
 });

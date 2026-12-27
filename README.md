@@ -82,11 +82,17 @@ changed.
 Your hevy2garmin can stand on the home screen of your phone. It opens like an app there, without the bars
 of the browser, and every button works. It is as new as your website, so there is nothing to install again.
 
-- **Android, in Chrome.** Open your hevy2garmin, touch the menu with the three dots, then **Install** (or
-  **Install and create shortcut**).
-- **iPhone, in Safari.** Open your hevy2garmin, touch **Share**, then **Add to Home Screen**.
+- **Android, in Chrome.** Open your hevy2garmin, touch the menu with the three dots, then **Add to Home
+  screen** and **Install**. In some versions of Chrome the menu itself says **Install**.
+- **iPhone, in Safari.** Open your hevy2garmin, touch the three dots, then **Share**, **More** and **Add to
+  Home Screen**. On an older iPhone, **Share** is in the bar itself.
+
+[Each step has a picture here](universal/INSTALL.md#the-home-screen).
 
 It can ask you to sign in one more time. The same steps stand in the settings of your hevy2garmin.
+
+There is also an app that you install from a file, for Android and with much more work for an iPhone.
+[INSTALL.md](universal/INSTALL.md) has the steps.
 
 ## Requirements
 
