@@ -46,6 +46,17 @@ export function Part({ title, under, id, action, children }: { title: string; un
   );
 }
 
+/** One of the columns under the cable car. On a wide screen an app stands under its own mountain. */
+export function Side({ title, under, className = "", children }: { title: string; under: React.ReactNode; className?: string; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className={`md:text-center ${className}`}>
+      <h2 className="text-[22px] leading-tight tracking-[-0.02em] md:text-[30px]">{title}</h2>
+      <p className="mb-4 mt-1 md:mb-6 md:mt-2">{under}</p>
+      {children}
+    </section>
+  );
+}
+
 /** A few numbers in one line, with their names under them. */
 export function Facts({ facts }: { facts: ReadonlyArray<{ name: string; value: React.ReactNode }> }) {
   return (

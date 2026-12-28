@@ -58,6 +58,8 @@ let visitor = 0;
 beforeEach(() => {
   vi.stubEnv("DEMO_MODE", "true");
   vi.stubEnv("HEVY_OAUTH_CLIENT_ID", "app-1");
+  vi.stubEnv("PRIVACY_NOTICE_NAME", "Sam Example");
+  vi.stubEnv("PRIVACY_NOTICE_CONTACT", "privacy@example.org");
   vi.stubEnv("HEVY_OAUTH_CLIENT_SECRET", "the-secret");
   vi.stubEnv("HEVY_API_KEY", "the-owners-key");
   vi.clearAllMocks();

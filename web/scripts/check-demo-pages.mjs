@@ -4,6 +4,8 @@
 import { readFileSync } from "node:fs";
 
 const PAGES = ["/dashboard", "/workouts", "/routines", "/mappings", "/history", "/settings", "/setup"];
+// These two are there only when the build knows the app's credentials from Hevy (#910).
+if (process.env.HEVY_OAUTH_CLIENT_ID && process.env.HEVY_OAUTH_CLIENT_SECRET) PAGES.push("/try", "/privacy");
 const LONGEST = 86400;
 
 const { routes } = JSON.parse(readFileSync(new URL("../.next/prerender-manifest.json", import.meta.url), "utf8"));

@@ -15,7 +15,11 @@ const PAGES: Array<{ href: string; label: string; also?: string[] }> = [
   { href: "/settings", label: "Settings", also: ["/setup"] },
 ];
 
-export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
+/** Only the demo site has it, and only with the app's credentials from Hevy (#910). */
+const TRY_PAGE = { href: "/try", label: "Try it yourself" };
+
+export function NavBar({ authEnabled = false, tryPage = false }: { authEnabled?: boolean; tryPage?: boolean }) {
+  const pages = tryPage ? [...PAGES, TRY_PAGE] : PAGES;
   const pathname = usePathname();
   const router = useRouter();
   const menu = useRef<HTMLDialogElement>(null);
@@ -47,8 +51,8 @@ export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
         hevy2garmin
       </IntentLink>
 
-      <nav aria-label="Pages" className="flex items-center gap-7 max-md:hidden">
-        {PAGES.map((page) => (
+      <nav aria-label="Pages" className={`flex items-center whitespace-nowrap max-md:hidden ${tryPage ? "gap-3 lg:gap-7" : "gap-7"}`}>
+        {pages.map((page) => (
           <IntentLink
             key={page.href}
             href={page.href}
@@ -81,7 +85,7 @@ export function NavBar({ authEnabled = false }: { authEnabled?: boolean }) {
           </button>
         </div>
         <nav aria-label="Pages" className="edge mt-10 flex flex-col">
-          {PAGES.map((page) => (
+          {pages.map((page) => (
             <IntentLink
               key={page.href}
               href={page.href}
