@@ -4,12 +4,13 @@ import { notFound } from "next/navigation";
 import { TryOut } from "@/components/try-out";
 import { demoMode } from "@/lib/demo";
 import { directGarminLogin } from "@/lib/direct-login-flag";
-import { tryApp } from "@/lib/try-out";
+import { tryApp, tryOffered } from "@/lib/try-out";
 
-export const metadata: Metadata = {
+export const generateMetadata = (): Metadata => ({
   title: "Try hevy2garmin",
   description: "Sign in to Hevy and Garmin and send one of your workouts",
-};
+  ...(tryOffered() ? {} : { robots: { index: false, follow: false } }),
+});
 
 /**
  * The page of the demo site where a visitor sends one of their own workouts (#910). It is stored like

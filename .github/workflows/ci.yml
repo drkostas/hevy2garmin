@@ -243,6 +243,7 @@ jobs:
           # Invented, so the page where a visitor tries the demo (#910) is built. Hevy knows no such app.
           HEVY_OAUTH_CLIENT_ID: ci-app
           HEVY_OAUTH_CLIENT_SECRET: ci-app-has-no-secret
+          HEVY_OAUTH_APPROVED: "true"
           PRIVACY_NOTICE_NAME: Sam Example
           PRIVACY_NOTICE_CONTACT: privacy@example.org
         run: npm run build && node scripts/check-demo-pages.mjs
@@ -254,6 +255,7 @@ jobs:
           CI: "1"
           HEVY_OAUTH_CLIENT_ID: ci-app
           HEVY_OAUTH_CLIENT_SECRET: ci-app-has-no-secret
+          HEVY_OAUTH_APPROVED: "true"
           PRIVACY_NOTICE_NAME: Sam Example
           PRIVACY_NOTICE_CONTACT: privacy@example.org
 

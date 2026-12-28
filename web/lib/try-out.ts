@@ -45,6 +45,15 @@ export function tryApp(): HevyOAuthApp | null {
   return demoMode() && clientId && clientSecret && noticeBy() ? { clientId, clientSecret } : null;
 }
 
+/**
+ * Whether the page is offered to everybody, in the menu and to search engines. Hevy's developer terms
+ * (clause 4) ask for Hevy's approval before that. Until then only somebody who has the address finds the
+ * page, such as the person who tests it and the person at Hevy who reviews it.
+ */
+export function tryOffered(): boolean {
+  return tryApp() !== null && process.env.HEVY_OAUTH_APPROVED?.trim() === "true";
+}
+
 const keyOf = (app: HevyOAuthApp) => createHash("sha256").update(`try-page:${app.clientSecret}`).digest();
 
 /** Encrypts a value for one cookie. The cookie's name is part of the seal, so no cookie passes for another. */

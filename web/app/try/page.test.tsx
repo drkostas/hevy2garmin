@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/server", async (original) => ({ ...(await original<object>()), connection: async () => {} }));
 
 import PrivacyPage from "../privacy/page";
-import TryPage from "./page";
+import TryPage, { generateMetadata } from "./page";
 
 const page = async () => renderToStaticMarkup(await TryPage());
 const notice = async () => renderToStaticMarkup(await PrivacyPage());
@@ -39,6 +39,12 @@ describe("the page where a visitor tries hevy2garmin", () => {
     vi.stubEnv("HEVY_OAUTH_CLIENT_SECRET", "the-secret");
     vi.stubEnv("DEMO_MODE", "false");
     await expect(page()).rejects.toThrow("404");
+  });
+  it("asks search engines to leave it out until Hevy has approved the app", () => {
+    vi.stubEnv("HEVY_OAUTH_APPROVED", "");
+    expect(generateMetadata().robots).toEqual({ index: false, follow: false });
+    vi.stubEnv("HEVY_OAUTH_APPROVED", "true");
+    expect(generateMetadata().robots).toBeUndefined();
   });
   it("names who answers for the notice, and the notice is there exactly when the page is", async () => {
     expect(await page()).toContain('href="/privacy"');

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { noticeBy, seal, tooMany, tryApp, unseal } from "./try-out";
+import { noticeBy, seal, tooMany, tryApp, tryOffered, unseal } from "./try-out";
 
 const APP = { clientId: "app-1", clientSecret: "the-secret" };
 const HOUR = 3_600_000;
@@ -22,6 +22,17 @@ describe("tryApp", () => {
     vi.stubEnv("DEMO_MODE", "false");
     expect(tryApp()).toBeNull();
   });
+});
+
+it("is offered to everybody only after Hevy has approved the app, and never where the page is off", () => {
+  for (const said of ["", "false", "yes"]) {
+    vi.stubEnv("HEVY_OAUTH_APPROVED", said);
+    expect(tryOffered(), said).toBe(false);
+  }
+  vi.stubEnv("HEVY_OAUTH_APPROVED", "true");
+  expect(tryOffered()).toBe(true);
+  vi.stubEnv("HEVY_OAUTH_CLIENT_ID", "");
+  expect(tryOffered()).toBe(false);
 });
 
 it("the page stays off until the privacy notice can say who answers for it and where", () => {
