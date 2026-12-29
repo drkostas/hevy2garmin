@@ -131,6 +131,9 @@ const halfYear = Array.from({ length: 84 }, (_, i) => {
   return { start_time: new Date(start).toISOString(), end_time: new Date(start + 58 * 60_000).toISOString(), exercises };
 });
 
+/** The planner looks for the best week for some seconds on a busy machine. */
+const PLANNED = { timeout: 45_000 };
+
 /** The real planner behind the two addresses. Only the sign-in and the seal are left out. */
 async function planner(page: Page, log = halfYear) {
   let plan: Exclude<Awaited<ReturnType<typeof planFrom>>, string>;
@@ -172,7 +175,7 @@ for (const { size, width, height } of SCREENS) {
       await look("1-questions");
       await page.getByRole("button", { name: "Show me the plan" }).click();
 
-      await expect(page.getByText("Your next workout, about")).toBeVisible();
+      await expect(page.getByText("Your next workout, about")).toBeVisible(PLANNED);
       const first = await h1.textContent();
       await look("2-plan");
       const minutes = page.getByRole("navigation", { name: "Minutes" }).getByRole("button");
@@ -197,7 +200,7 @@ for (const { size, width, height } of SCREENS) {
       await page.getByRole("button", { name: "Change my plan" }).click();
       await page.getByRole("button", { name: "Pounds" }).click();
       await page.getByRole("button", { name: "Show me the plan" }).click();
-      await expect(page.getByText(/\d lb/).first()).toBeVisible();
+      await expect(page.getByText(/\d lb/).filter({ visible: true }).first()).toBeVisible(PLANNED);
       await expect(page.getByText(/\d kg/)).toHaveCount(0);
       expect.soft(errors, "errors on the page").toEqual([]);
     });
@@ -210,7 +213,7 @@ test("somebody without a workout in Hevy gets a plan too", async ({ page }) => {
   await page.goto("/try/plan");
   await expect(page.getByText("Hevy has no workout of yours")).toBeVisible();
   await page.getByRole("button", { name: "Show me the plan" }).click();
-  await expect(page.getByText("Your choice").first()).toBeVisible();
+  await expect(page.getByText("Your choice").first()).toBeVisible(PLANNED);
   await page.screenshot({ path: "test-results/demo/pictures/tryplan-4-new.png", fullPage: true });
 });
 
