@@ -63,7 +63,7 @@ export function tryTitle(who: Visitor, sending: boolean, sent: Sent | null): { t
 /** What the page of the questions says about the workouts that it has. */
 export function readFrom(workouts: number): string {
   if (workouts === 0) return "Hevy has no workout of yours from the last six months, so the plan starts from a known program and you choose the weights.";
-  return `The answers below fit your ${workouts === 1 ? "one workout" : `${workouts} workouts`} of the last six months. Change what you like, or press the button at the end.`;
+  return `The answers below fit your ${workouts === 1 ? "one workout" : `${workouts} workouts`} of the last six months. Show the plan now, or change the answers first.`;
 }
 
 /** What Hevy's page said on the way back, as `?hevy=` in the address. */

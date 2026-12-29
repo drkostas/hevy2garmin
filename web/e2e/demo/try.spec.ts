@@ -173,7 +173,7 @@ for (const { size, width, height } of SCREENS) {
       await expect(h1).toHaveText("Plan your gym workouts");
       await expect(page.getByText("fit your 84 workouts")).toBeVisible();
       await look("1-questions");
-      await page.getByRole("button", { name: "Show me the plan" }).click();
+      await page.getByRole("button", { name: "Show me the plan" }).first().click();
 
       await expect(page.getByText("Your next workout, about")).toBeVisible(PLANNED);
       const first = await h1.textContent();
@@ -199,7 +199,7 @@ for (const { size, width, height } of SCREENS) {
 
       await page.getByRole("button", { name: "Change my plan" }).click();
       await page.getByRole("button", { name: "Pounds" }).click();
-      await page.getByRole("button", { name: "Show me the plan" }).click();
+      await page.getByRole("button", { name: "Show me the plan" }).last().click();
       await expect(page.getByText(/\d lb/).filter({ visible: true }).first()).toBeVisible(PLANNED);
       await expect(page.getByText(/\d kg/)).toHaveCount(0);
       expect.soft(errors, "errors on the page").toEqual([]);
@@ -212,7 +212,7 @@ test("somebody without a workout in Hevy gets a plan too", async ({ page }) => {
   await planner(page, []);
   await page.goto("/try/plan");
   await expect(page.getByText("Hevy has no workout of yours")).toBeVisible();
-  await page.getByRole("button", { name: "Show me the plan" }).click();
+  await page.getByRole("button", { name: "Show me the plan" }).first().click();
   await expect(page.getByText("Your choice").first()).toBeVisible(PLANNED);
   await page.screenshot({ path: "test-results/demo/pictures/tryplan-4-new.png", fullPage: true });
 });

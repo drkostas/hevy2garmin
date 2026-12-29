@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { IntentLink } from "@/components/intent-link";
 import { Part, Scene } from "@/components/look/scene";
-import { PlanForm } from "@/components/plan-form";
+import { PLAN_FORM, PlanForm } from "@/components/plan-form";
 import { PlanReplace, type Replaced } from "@/components/plan-replace";
 import { PlanScene } from "@/components/plan-scene";
 import { MINUTES, type Answers } from "@/lib/gym-wishes";
@@ -24,6 +24,7 @@ export function TryPlan() {
   const [made, setMade] = useState<TryPlanned | null>(null);
   const [asking, setAsking] = useState(true);
   const [at, setAt] = useState<{ workout?: number; minutes?: number }>({});
+  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ words: string; signIn: boolean } | null>(null);
 
   useEffect(() => {
@@ -53,7 +54,8 @@ export function TryPlan() {
   }
 
   async function make(a: Answers, unit: WeightUnit): Promise<string | null> {
-    const d = await ask<TryPlanned>("/api/try/plan", { log: start!.log, unit, answers: a });
+    setBusy(true);
+    const d = await ask<TryPlanned>("/api/try/plan", { log: start!.log, unit, answers: a }).finally(() => setBusy(false));
     if (!d.ok || !d.view) {
       if (d.code === "hevy") setProblem({ words: d.error ?? NO_ANSWER, signIn: true });
       return d.error ?? NO_ANSWER;
@@ -68,7 +70,16 @@ export function TryPlan() {
 
   if (asking || !made || !answers) {
     return (
-      <Scene title="Plan your gym workouts" under={readFrom(start.workouts)} action={made ? <button type="button" className="ghost" onClick={() => { setAsking(false); top(); }}>Keep my plan</button> : back}>
+      <Scene
+        title="Plan your gym workouts"
+        under={readFrom(start.workouts)}
+        action={
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button type="submit" form={PLAN_FORM} disabled={busy} className="btn">{busy ? "Looking for the best week" : "Show me the plan"}</button>
+            {made ? <button type="button" className="ghost" onClick={() => { setAsking(false); top(); }}>Keep my plan</button> : back}
+          </div>
+        }
+      >
         <PlanForm start={answers?.a ?? start.start} unit={answers?.unit ?? "kg"} minutes={MINUTES} exercises={[...new Set([...start.exercises, ...(answers?.a.never ?? [])])]} visitor={make} />
       </Scene>
     );

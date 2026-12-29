@@ -33,6 +33,8 @@ function Step({ label, offered, unit, value, set }: { label: string; offered: nu
 
 const swap = <T,>(all: T[], x: T) => (all.includes(x) ? all.filter((y) => y !== x) : [...all, x]);
 
+/** A button anywhere on the page can send the answers with `form={PLAN_FORM}`. */
+export const PLAN_FORM = "plan-questions";
 const UNITS: Record<WeightUnit, string> = { kg: "Kilograms", lb: "Pounds" };
 
 /**
@@ -47,7 +49,8 @@ export function PlanForm({ start, unit: first, minutes, exercises, visitor }: { 
   const [error, setError] = useState<string | null>(null);
   const set = (change: Partial<Answers>) => setA((old) => ({ ...old, ...change }));
 
-  async function make() {
+  async function make(e: React.FormEvent) {
+    e.preventDefault();
     setBusy(true);
     setError(null);
     try {
@@ -65,7 +68,7 @@ export function PlanForm({ start, unit: first, minutes, exercises, visitor }: { 
   }
 
   return (
-    <div className="pb-14">
+    <form id={PLAN_FORM} onSubmit={make} className="pb-14">
       <Part title="How many workouts in a normal week?" under="There are no fixed days. You do the next one whenever you go, and a week with fewer is no problem.">
         <Choices name="Workouts in a week" all={WORKOUTS} chosen={[a.workouts]} press={(workouts) => set({ workouts })} />
       </Part>
@@ -92,10 +95,10 @@ export function PlanForm({ start, unit: first, minutes, exercises, visitor }: { 
         </div>
       </Part>
       <div className="edge pt-12">
-        <button type="button" onClick={make} disabled={busy} className="btn max-sm:w-full">{busy ? "Looking for the best week" : "Show me the plan"}</button>
+        <button type="submit" disabled={busy} className="btn max-sm:w-full">{busy ? "Looking for the best week" : "Show me the plan"}</button>
         {busy && <p role="status" className="mt-3 text-soft">This takes up to a minute.</p>}
         {error && <p role="alert" className="mt-3 text-alarm">{error}</p>}
       </div>
-    </div>
+    </form>
   );
 }

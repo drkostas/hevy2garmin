@@ -24,7 +24,7 @@ function LiftRow({ lift, at, unit, day, replace }: { lift: Lift; at: number; uni
     <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-8 gap-y-3 py-5">
       <div className="min-w-0">
         <h3 className="text-[19px] leading-snug">{lift.title}</h3>
-        <p className="mt-1">{lift.sets} {lift.sets === 1 ? "set" : "sets"} of {lift.reps[0]}{lift.reps[1] > lift.reps[0] && ` to ${lift.reps[1]}`}, rest {lift.rest} s</p>
+        <p className="mt-1">{lift.sets} {lift.sets === 1 ? "set" : "sets"} of {lift.reps[0]}{lift.reps[1] > lift.reps[0] && ` to ${lift.reps[1]}`}, rest&nbsp;{lift.rest}&nbsp;s</p>
         {lift.until && <p className="font-[650]">{lift.until} or more in each set, then more weight</p>}
         {lift.warmupSets.length > 0 && <p className="text-soft">Warm-up {sets(lift.warmupSets, unit)}</p>}
         {lift.last && <p className="text-soft">{day(lift.last.date)} you did {sets(lift.last.sets, unit)}</p>}
