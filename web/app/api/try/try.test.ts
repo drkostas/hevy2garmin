@@ -20,6 +20,8 @@ import { POST as garmin } from "./garmin/route";
 import { POST as garminCode } from "./garmin/code/route";
 import { POST as send } from "./send/route";
 import { POST as forgetMe } from "./forget/route";
+import { GET as planStart, POST as planMake } from "./plan/route";
+import { POST as planReplace } from "./plan/replace/route";
 
 const SITE = "https://demo.example";
 const WORKOUT = {
@@ -88,8 +90,9 @@ describe("while the page is off", () => {
     const answers = await Promise.all([
       toHevy(req("/api/try/hevy")), back(req("/api/try/hevy/back?code=c")), me(req("/api/try/me")), garmin(req("/api/try/garmin", {})),
       garminCode(req("/api/try/garmin/code", {})), send(req("/api/try/send", {})), forgetMe(req("/api/try/forget", {})),
+      planStart(req("/api/try/plan")), planMake(req("/api/try/plan", {})), planReplace(req("/api/try/plan/replace", {})),
     ]);
-    expect(answers.map((a) => a.status)).toEqual(Array(7).fill(404));
+    expect(answers.map((a) => a.status)).toEqual(Array(10).fill(404));
     expect(asked).toEqual([]);
   });
 });
@@ -258,5 +261,60 @@ describe("forget me", () => {
     await signInToGarmin();
     browser(await forgetMe(req("/api/try/forget", {})));
     expect([...jar.keys()]).toEqual([]);
+  });
+});
+
+describe("the gym plan of a visitor", () => {
+  const answers = { workouts: 3, minutes: 45, parts: [], never: [], barbell: null, dumbbell: null };
+  const started = async () => {
+    await signInWithHevy();
+    return (await (await planStart(req("/api/try/plan"))).json()) as { log: string; workouts: number; exercises: string[] };
+  };
+
+  it("needs the sign-in with Hevy, and no Garmin", async () => {
+    const no = await planStart(req("/api/try/plan"));
+    expect([no.status, (await no.json()).code]).toEqual([401, "hevy"]);
+    const { log } = await started();
+    expect(jar.has("try_garmin")).toBe(false);
+    expect((await planMake(req("/api/try/plan", { log, unit: "kg", answers }))).status).toBe(200);
+  });
+
+  it("makes a plan, replaces an exercise in it, and stores nothing", async () => {
+    const { log } = await started();
+    const res = await planMake(req("/api/try/plan", { log, unit: "kg", answers }));
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.cookies.getAll()).toEqual([]);
+    const made = await res.json();
+    const from = made.view.days[45][0].lifts[0].name, ask = { log, plan: made.plan, workout: 0, from };
+    const { replacements } = await (await planReplace(req("/api/try/plan/replace", ask))).json();
+    const to = replacements[0].name;
+    expect((await planReplace(req("/api/try/plan/replace", { ...ask, to }))).status).toBe(400);
+    expect((await planReplace(req("/api/try/plan/replace", { ...ask, to: "Anything", reason: "busy" }))).status).toBe(409);
+    const after = await (await planReplace(req("/api/try/plan/replace", { ...ask, to, reason: "missing" }))).json();
+    expect(after.view.days[45][0].lifts.map((l: { name: string }) => l.name)).toContain(to);
+  });
+
+  it("takes no log that was changed, sealed as something else or read by another visitor", async () => {
+    const { log } = await started();
+    const make = async (x: string) => (await planMake(req("/api/try/plan", { log: x, unit: "kg", answers }))).status;
+    expect(await make(`${log.slice(0, -4)}AAAA`)).toBe(401);
+    expect(await make(jar.get("try_hevy")!)).toBe(401);
+    visitor += 1;
+    jar = new Map();
+    await signInWithHevy();
+    expect(await make(log)).toBe(401);
+  });
+
+  it("takes only answers that the page offers, and nothing from another website", async () => {
+    const { log } = await started();
+    expect((await planMake(req("/api/try/plan", { log, unit: "kg", answers: { ...answers, workouts: 9 } }))).status).toBe(400);
+    expect((await planMake(req("/api/try/plan", { log, unit: "kg", answers }, { origin: "https://other.example" }))).status).toBe(403);
+  });
+
+  it("ends the sign-in when Hevy no longer takes it, and says when Hevy does not answer", async () => {
+    await signInWithHevy();
+    hevyStatus = 401;
+    const ended = browser(await planStart(req("/api/try/plan")));
+    expect([ended.status, jar.has("try_hevy")]).toEqual([401, false]);
   });
 });

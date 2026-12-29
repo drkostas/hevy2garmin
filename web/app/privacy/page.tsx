@@ -14,12 +14,13 @@ export const metadata: Metadata = {
 
 /**
  * The privacy notice of the demo site (#910). Every line of it was checked against the code: the
- * sign-ins in lib/try-out.ts, what is read in lib/try-workouts.ts, the sign-in helper in garmin-auth's
+ * sign-ins in lib/try-out.ts, what is read in lib/try-workouts.ts and lib/try-plan.ts, the sign-in helper in garmin-auth's
  * worker, and the visit counter in lib/visit-counter.ts. Whoever changes one of them changes this page.
  */
 const KEPT: ReadonlyArray<{ what: string; where: string; long: string }> = [
   { what: "Your sign-ins to Hevy and Garmin", where: "In your own browser, in sealed cookies that only this site can open", long: "One hour at most" },
   { what: "Your last five workouts", where: "Read from Hevy and shown to you", long: "Not kept" },
+  { what: "Your workouts of six months and your gym plan, when you ask for a plan", where: "Read from Hevy, and then only in the page that you have open", long: "Until you close the page" },
   { what: "Your Garmin password", where: "Through this site and its sign-in helper to Garmin, once", long: "Not kept" },
   { what: "Your Garmin email address", where: "At the sign-in helper, only while Garmin waits for a code from you", long: "10 minutes" },
   { what: "The workout you send", where: "In your Garmin account", long: "Until you delete it there" },
@@ -68,6 +69,7 @@ export default async function PrivacyPage() {
         <div className="max-w-[66ch] space-y-4 text-soft">
           <p>Hevy asks you first, and you can say no. The permission is to read your workouts, so this site cannot change anything in Hevy. It gets your user name and your user ID with it. Hevy also offers your profile picture, and this site does not use it.</p>
           <p>Each time you open the page it asks Hevy for your last five workouts, with their names, times, exercises, sets and notes. You see them, and the server forgets them with that answer.</p>
+          <p>When you ask for a gym plan, it reads your workouts of the last six months. It uses their times, exercises, sets, weights and repetitions, and never their names or notes. The page in your browser holds them in a sealed form together with the plan and sends them back with your next press, because the server keeps neither. A program makes the plan by fixed rules. No AI model reads your workouts or learns from them.</p>
         </div>
       </Part>
 
@@ -93,7 +95,7 @@ export default async function PrivacyPage() {
 
       <Part title="Your rights">
         <div className="max-w-[66ch] space-y-4 pb-14 text-soft">
-          <p>This site works with your workouts because you ask it to, when you sign in and press the button. It counts visits because the project needs to know if anybody uses it. It is for people of 16 years and older.</p>
+          <p>This site works with your workouts because you ask it to, when you sign in and press a button. It counts visits because the project needs to know if anybody uses it. It is for people of 16 years and older.</p>
           <p>
             You can end the sign-ins on <IntentLink href="/try" className="link text-on">the page itself</IntentLink>, take the permission back in Hevy (in your profile settings, under Apps and AI plugins) and delete the workout in Garmin Connect. You can also ask what is kept about you, have it corrected or deleted, or object to it. And you may complain to the data protection authority of your country.
           </p>
@@ -101,7 +103,7 @@ export default async function PrivacyPage() {
             {by.name} makes hevy2garmin and answers for this page. Write to{" "}
             <Out href={by.contact.includes("@") ? `mailto:${by.contact}` : by.contact}>{by.contact.replace(/^https:\/\//, "")}</Out>.
           </p>
-          <p>Written on 25 December 2026. Earlier versions stand in the history of the project on GitHub.</p>
+          <p>Written on 25 December 2026 and changed on 29 December 2026. Earlier versions stand in the history of the project on GitHub.</p>
         </div>
       </Part>
     </Scene>

@@ -33,10 +33,16 @@ function Step({ label, offered, unit, value, set }: { label: string; offered: nu
 
 const swap = <T,>(all: T[], x: T) => (all.includes(x) ? all.filter((y) => y !== x) : [...all, x]);
 
-/** The questions before a gym plan. The plan comes back as a draft, so nothing changes before the user takes it. */
-export function PlanForm({ start, unit, minutes, exercises }: { start: Answers; unit: WeightUnit; minutes: number[]; exercises: string[] }) {
+const UNITS: Record<WeightUnit, string> = { kg: "Kilograms", lb: "Pounds" };
+
+/**
+ * The questions before a gym plan. The plan comes back as a draft, so nothing changes before the user takes it.
+ * A visitor of the demo site has no settings, so `visitor` also asks for the unit and takes the answers. It gives what went wrong.
+ */
+export function PlanForm({ start, unit: first, minutes, exercises, visitor }: { start: Answers; unit: WeightUnit; minutes: number[]; exercises: string[]; visitor?: (a: Answers, unit: WeightUnit) => Promise<string | null> }) {
   const router = useRouter();
   const [a, setA] = useState(start);
+  const [unit, setUnit] = useState(first);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (change: Partial<Answers>) => setA((old) => ({ ...old, ...change }));
@@ -45,6 +51,7 @@ export function PlanForm({ start, unit, minutes, exercises }: { start: Answers; 
     setBusy(true);
     setError(null);
     try {
+      if (visitor) return setError(await visitor(a, unit));
       const res = await fetch(withBasePath("/api/plan/draft"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(a) });
       const d = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!res.ok || !d.ok) return setError(d.error ?? `Request failed (${res.status}).`);
@@ -71,6 +78,11 @@ export function PlanForm({ start, unit, minutes, exercises }: { start: Answers; 
       {exercises.length > 0 && (
         <Part title="Which exercises do you not want?" under="These are from your last workouts. The plan prefers the ones that you do often.">
           <Choices name="Exercises that you do not want" all={exercises} chosen={a.never} press={(n) => set({ never: swap(a.never, n) })} />
+        </Part>
+      )}
+      {visitor && (
+        <Part title="Which weights do you use?">
+          <Choices name="Unit of the weights" all={["kg", "lb"] as const} chosen={[unit]} press={(u) => { if (u !== unit) { setUnit(u); set({ barbell: null, dumbbell: null }); } }} word={(u) => UNITS[u]} />
         </Part>
       )}
       <Part title="What are the smallest steps in your gym?" under="The plan then never asks for a weight that is not there. For machines it uses the weights that you have logged.">

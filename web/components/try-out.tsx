@@ -8,20 +8,13 @@ import { CableCar } from "@/components/look/pictures";
 import { Nothing, Part, Scene, Side } from "@/components/look/scene";
 import { Opened } from "@/components/opened";
 import { withBasePath } from "@/lib/base-path";
+import { ask, NO_ANSWER } from "@/lib/try-ask";
 import { backFromHevy, NOBODY, offeredFacts, tryTitle, type Sent, type Visitor } from "@/lib/try-words";
 
 const README = "https://github.com/drkostas/hevy2garmin#readme";
-type Answer<T> = Partial<T> & { error?: string; code?: string };
-
-async function ask<T>(path: string, body?: unknown): Promise<Answer<T> & { ok: boolean }> {
-  const res = await fetch(withBasePath(path), body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const said = (await res.json().catch(() => ({}))) as Answer<T>;
-  return { ...said, ok: res.ok, ...(res.ok ? {} : { error: said.error ?? `The server answered with an error (${res.status}).` }) };
-}
-const NO_ANSWER = "The server did not answer. Please try again in a moment.";
 
 /**
- * Sign in to Hevy, sign in to Garmin, choose a workout, send it. The picture says how far the visitor
+ * Sign in to Hevy, then get a gym plan (/try/plan) or sign in to Garmin, choose a workout and send it. The picture says how far the visitor
  * is: a mountain has snow when its app is signed in, and the cable car goes when both are.
  */
 export function TryOut({ directLogin }: { directLogin: boolean }) {
@@ -108,7 +101,7 @@ export function TryOut({ directLogin }: { directLogin: boolean }) {
   );
 
   const last = hevy && (
-    <Part title={sent ? "Your last workouts in Hevy" : "Which one should go?"}>
+    <Part title={both && !sent ? "Which one should go?" : "Your last workouts in Hevy"}>
       {workouts.length === 0 ? (
         <Nothing>Hevy shows no workout in this account yet. Log one in the Hevy app and open this page again.</Nothing>
       ) : (
@@ -147,6 +140,10 @@ export function TryOut({ directLogin }: { directLogin: boolean }) {
           <a href={sent.url} target="_blank" rel="noreferrer" className="btn">
             Open it on Garmin
           </a>
+        ) : hevy && !garmin ? (
+          <IntentLink href="/try/plan" className="btn">
+            Make my gym plan
+          </IntentLink>
         ) : (
           both && choice && !sent && (
             <div className="first">
@@ -170,6 +167,16 @@ export function TryOut({ directLogin }: { directLogin: boolean }) {
           {last}
           <section className="edge pt-12">
             <div className="rows max-w-[760px]">
+              <ActionRow
+                title="Get a gym plan too"
+                buttons={
+                  <IntentLink href="/try/plan" className="ghost">
+                    Make my gym plan
+                  </IntentLink>
+                }
+              >
+                It takes your exercises and your weights from what you did in Hevy.
+              </ActionRow>
               <ActionRow
                 title="You are signed in to Hevy and Garmin"
                 buttons={
@@ -196,7 +203,7 @@ export function TryOut({ directLogin }: { directLogin: boolean }) {
             </Side>
             <Side title="Garmin" under={hevy ? "So your workout can go to your account" : "Comes after Hevy"} className="md:order-3">
               {hevy && (
-                <Opened label="Sign in to Garmin" first>
+                <Opened label="Sign in to Garmin">
                   <ConnectGarmin connected={false} directLogin={directLogin} visitor={{ onSuccess: signedIn, onHevyEnded: () => ended("Sign in with Hevy again.") }} />
                 </Opened>
               )}
@@ -215,7 +222,7 @@ export function TryOut({ directLogin }: { directLogin: boolean }) {
 
       <Part title="For every workout, without a press">
         <p className="max-w-[66ch] pb-14 text-soft">
-          This page sends one workout at a time. Your own copy of hevy2garmin is free and sends each new workout by itself, with your heart rate when your watch has it.{" "}
+          This page sends one workout at a time and keeps no plan. Your own copy of hevy2garmin is free and sends each new workout by itself, with your heart rate when your watch has it.{" "}
           <a href={README} target="_blank" rel="noreferrer" className="link text-on">
             See how to start it
           </a>

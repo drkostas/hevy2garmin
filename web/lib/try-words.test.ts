@@ -8,9 +8,9 @@ const sent = (status: Sent["status"]): Sent => ({ status, url: null, title: "Pus
 
 describe("tryTitle", () => {
   it("names the one thing to do next, and what became of the workout", () => {
-    expect(tryTitle(NOBODY, false, null).title).toBe("Try it with your own workout");
-    expect(tryTitle(hevyOnly, false, null)).toEqual({ title: "Now sign in to Garmin", under: "Hevy knows you as sam_lifts, and your last workouts stand below." });
-    expect(tryTitle({ ...hevyOnly, hevy: { username: null } }, false, null).under).toBe("Hevy knows you, and your last workouts stand below.");
+    expect(tryTitle(NOBODY, false, null).title).toBe("Try it with your own workouts");
+    expect(tryTitle(hevyOnly, false, null)).toEqual({ title: "Your workouts are here", under: "Hevy knows you as sam_lifts. Get a gym plan from what you did, or sign in to Garmin and send a workout there." });
+    expect(tryTitle({ ...hevyOnly, hevy: { username: null } }, false, null).under).toContain("Hevy knows you. Get a gym plan");
     expect(tryTitle(both, false, null).title).toBe("Choose the workout to send");
     expect(tryTitle(both, true, null).title).toBe("On its way to Garmin");
     expect(tryTitle(both, false, sent("sent")).title).toBe("It is on Garmin");
