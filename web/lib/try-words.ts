@@ -1,4 +1,6 @@
-/** What the page for a visitor says at each step (#910). */
+/** What the pages for a visitor say at each step (#910). The browser uses this file too, so it loads nothing of the server. */
+import type { Today } from "hevy2garmin/planner";
+import type { Answers } from "./gym-wishes";
 
 export interface OfferedWorkout {
   id: string;
@@ -17,6 +19,30 @@ export interface Visitor {
 }
 export const NOBODY: Visitor = { hevy: null, garmin: false, workouts: [] };
 
+/** What GET /api/try/plan answers. `log` is sealed and comes back with the next press. */
+export interface TryStart {
+  workouts: number;
+  exercises: string[];
+  start: Answers;
+  log: string;
+}
+
+/** A plan as the page shows it: each length with each of its workouts. */
+export interface TryPlanView {
+  lengths: number[];
+  usual: number;
+  next: number;
+  /** When each workout was done last. */
+  last: (string | null)[];
+  days: Record<number, Today[]>;
+}
+
+/** What a press on the page of the plan gives. `plan` is sealed like the log. */
+export interface TryPlanned {
+  plan: string;
+  view: TryPlanView;
+}
+
 /** How a send ended, as /api/try/send says it. */
 export interface Sent {
   status: "sent" | "already_there" | "processing";
@@ -30,8 +56,14 @@ export function tryTitle(who: Visitor, sending: boolean, sent: Sent | null): { t
   if (sent?.status === "already_there") return { title: "Garmin has it already", under: `An activity stands at the time of ${sent.title}, so nothing was sent and nothing changed.` };
   if (sent) return { title: "Garmin has it and still works on it", under: `Look in Garmin Connect in a few minutes. Please do not send ${sent.title} again before that.` };
   if (who.hevy && who.garmin) return { title: "Choose the workout to send", under: "It goes to your Garmin account when you press the button, and not before." };
-  if (who.hevy) return { title: "Now sign in to Garmin", under: `Hevy knows you${who.hevy.username ? ` as ${who.hevy.username}` : ""}, and your last workouts stand below.` };
-  return { title: "Try it with your own workout", under: "hevy2garmin reads your last five workouts from Hevy and sends the one you choose to your Garmin account." };
+  if (who.hevy) return { title: "Your workouts are here", under: `Hevy knows you${who.hevy.username ? ` as ${who.hevy.username}` : ""}. Get a gym plan from what you did, or sign in to Garmin and send a workout there.` };
+  return { title: "Try it with your own workouts", under: "hevy2garmin reads your workouts from Hevy, makes a gym plan from them, and sends the one you choose to your Garmin account." };
+}
+
+/** What the page of the questions says about the workouts that it has. */
+export function readFrom(workouts: number): string {
+  if (workouts === 0) return "Hevy has no workout of yours from the last six months, so the plan starts from a known program and you choose the weights.";
+  return `The answers below fit your ${workouts === 1 ? "one workout" : `${workouts} workouts`} of the last six months. Show the plan now, or change the answers first.`;
 }
 
 /** What Hevy's page said on the way back, as `?hevy=` in the address. */

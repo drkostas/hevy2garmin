@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { answersFrom, exercisesOf, planFrom, swapped, swapsFor, tryView } from "../../lib/try-plan";
 import { SCREENS, errorsOf, tooWide } from "../look";
 
 /**
@@ -50,7 +51,7 @@ for (const { size, width, height } of SCREENS) {
       };
 
       await page.goto("/try");
-      await title("Try it with your own workout");
+      await title("Try it with your own workouts");
       await expect(page.getByRole("link", { name: "Sign in with Hevy" })).toHaveAttribute("href", "/api/try/hevy");
       await look("1-first");
       await page.getByRole("link", { name: "What this site reads and keeps" }).click();
@@ -59,7 +60,8 @@ for (const { size, width, height } of SCREENS) {
 
       state.hevy = true;
       await page.goto("/try");
-      await title("Now sign in to Garmin");
+      await title("Your workouts are here");
+      await look("1b-hevy");
       await page.getByRole("button", { name: "Sign in to Garmin" }).click();
       await page.getByLabel("Garmin email").fill("sam@example.org");
       await page.getByLabel("Garmin password").fill("not-a-password");
@@ -80,7 +82,7 @@ for (const { size, width, height } of SCREENS) {
       expect(state.asked.filter((a) => a.path === "/api/try/send").map((a) => a.body)).toEqual([{ id: "w2" }]);
 
       await page.getByRole("button", { name: "End both now" }).click();
-      await title("Try it with your own workout");
+      await title("Try it with your own workouts");
       expect.soft(errors, "errors on the page").toEqual([]);
     });
   }
@@ -93,7 +95,7 @@ test("a send that did not work says so, and claims nothing about Garmin", async 
   await page.goto("/try");
   await page.getByRole("button", { name: "Send it to Garmin" }).click();
   await expect(page.locator("main").getByRole("alert")).toHaveText("Sign in to Garmin again.");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Now sign in to Garmin");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your workouts are here");
 });
 
 test("somebody who said no in Hevy reads that nothing was read", async ({ page }) => {
@@ -114,4 +116,110 @@ test("the real first step leads to Hevy, with this site as the way back", async 
   expect(`${back.port}${back.pathname}`).toBe(`${new URL(baseURL!).port}/api/try/hevy/back`);
   const me = await request.get("/api/try/me");
   expect(await me.json()).toEqual({ hevy: null, garmin: false, workouts: [] });
+});
+
+/** An invented half year: three workouts in turn, one on every second day, and more weight every four weeks. */
+const DAY = 86_400_000;
+const ex = (title: string, kg: number, reps: number) => ({ title, sets: Array.from({ length: 3 }, () => ({ type: "normal", weight_kg: kg, reps })) });
+const halfYear = Array.from({ length: 84 }, (_, i) => {
+  const start = Date.now() - (84 - i) * 2 * DAY, more = Math.floor(i / 14) * 2.5;
+  const exercises = [
+    [ex("Bench Press (Barbell)", 60 + more, 8), ex("Incline Bench Press (Dumbbell)", 24, 10), ex("Lateral Raise (Dumbbell)", 10, 14), ex("Triceps Pushdown", 25 + more, 15)],
+    [ex("Squat (Barbell)", 80 + more, 8), ex("Leg Press (Machine)", 120 + more, 12), ex("Seated Leg Curl (Machine)", 40, 13), ex("Seated Calf Raise", 40, 15)],
+    [ex("Lat Pulldown (Cable)", 50 + more, 12), ex("Seated Cable Row - Bar Grip", 50, 11), ex("Bicep Curl (Dumbbell)", 12, 10), ex("Face Pull", 20, 15)],
+  ][i % 3]!;
+  return { start_time: new Date(start).toISOString(), end_time: new Date(start + 58 * 60_000).toISOString(), exercises };
+});
+
+/** The planner looks for the best week for some seconds on a busy machine. */
+const PLANNED = { timeout: 45_000 };
+
+/** The real planner behind the two addresses. Only the sign-in and the seal are left out. */
+async function planner(page: Page, log = halfYear) {
+  let plan: Exclude<Awaited<ReturnType<typeof planFrom>>, string>;
+  await page.route("**/api/try/plan", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { workouts: log.length, exercises: exercisesOf(log), start: answersFrom(log), log: "sealed" } });
+    const { answers } = route.request().postDataJSON();
+    const made = await planFrom({ workouts: answers.workouts, minutes: answers.minutes, more: [], never: answers.never, steps: {} }, log);
+    if (typeof made === "string") return route.fulfill({ status: 409, json: { error: made } });
+    plan = made;
+    return route.fulfill({ json: { plan: "sealed", view: tryView(plan, log) } });
+  });
+  await page.route("**/api/try/plan/replace", async (route) => {
+    const b = route.request().postDataJSON();
+    if (!b.to) return route.fulfill({ json: { ok: true, replacements: swapsFor(plan, log, b.workout, b.from) } });
+    plan = swapped(plan, log, b.workout, b.from, b.to, b.reason)!;
+    return route.fulfill({ json: { ok: true, plan: "sealed", view: tryView(plan, log) } });
+  });
+}
+
+for (const { size, width, height } of SCREENS) {
+  for (const light of ["day", "night"] as const) {
+    test(`a visitor gets a gym plan from their own workouts on a ${size} screen by ${light}`, async ({ page }) => {
+      const errors = errorsOf(page);
+      await page.emulateMedia({ colorScheme: light === "day" ? "light" : "dark", reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height });
+      const state = await server(page);
+      await planner(page);
+      state.hevy = true;
+      const h1 = page.getByRole("heading", { level: 1 });
+      const look = async (step: string) => {
+        expect.soft(await tooWide(page), `${step} fits`).toEqual([]);
+        await page.screenshot({ path: `test-results/demo/pictures/tryplan-${step}-${size}-${light}.png`, fullPage: true });
+      };
+
+      await page.goto("/try");
+      await page.getByRole("link", { name: "Make my gym plan" }).click();
+      await expect(h1).toHaveText("Plan your gym workouts");
+      await expect(page.getByText("fit your 84 workouts")).toBeVisible();
+      await look("1-questions");
+      await page.getByRole("button", { name: "Show me the plan" }).first().click();
+
+      await expect(page.getByText("Your next workout, about")).toBeVisible(PLANNED);
+      const first = await h1.textContent();
+      await look("2-plan");
+      const minutes = page.getByRole("navigation", { name: "Minutes" }).getByRole("button");
+      await expect(minutes).toHaveCount(3);
+      await minutes.first().click();
+      await expect(minutes.first()).toHaveAttribute("aria-pressed", "true");
+
+      const replace = page.getByRole("button", { name: /^Replace / }).first(), gone = (await replace.getAttribute("aria-label"))!;
+      await replace.click();
+      const box = page.getByRole("dialog");
+      await look("3-replace");
+      await box.locator("button").first().click();
+      await box.getByRole("button", { name: /My gym does not have it/ }).click();
+      await expect(box).toBeHidden();
+      await expect(page.getByRole("button", { name: gone, exact: true })).toHaveCount(0);
+
+      const all = page.getByRole("region", { name: "All workouts" });
+      await all.getByRole("listitem").filter({ hasNotText: "Next" }).first().getByRole("button").click();
+      await expect(page.getByText("Another workout of your plan")).toBeVisible();
+      expect(await h1.textContent()).not.toBe(first);
+
+      await page.getByRole("button", { name: "Change my plan" }).click();
+      await page.getByRole("button", { name: "Pounds" }).click();
+      await page.getByRole("button", { name: "Show me the plan" }).last().click();
+      await expect(page.getByText(/\d lb/).filter({ visible: true }).first()).toBeVisible(PLANNED);
+      await expect(page.getByText(/\d kg/)).toHaveCount(0);
+      expect.soft(errors, "errors on the page").toEqual([]);
+    });
+  }
+}
+
+test("somebody without a workout in Hevy gets a plan too", async ({ page }) => {
+  await server(page);
+  await planner(page, []);
+  await page.goto("/try/plan");
+  await expect(page.getByText("Hevy has no workout of yours")).toBeVisible();
+  await page.getByRole("button", { name: "Show me the plan" }).first().click();
+  await expect(page.getByText("Your choice").first()).toBeVisible(PLANNED);
+  await page.screenshot({ path: "test-results/demo/pictures/tryplan-4-new.png", fullPage: true });
+});
+
+test("the plan leads to the sign-in when nobody is signed in", async ({ page }) => {
+  await page.goto("/try/plan");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("First sign in with Hevy");
+  await page.getByRole("link", { name: "Go to the sign-in" }).click();
+  await expect(page).toHaveURL(/\/try$/);
 });

@@ -28,7 +28,7 @@ describe("the page where a visitor tries hevy2garmin", () => {
   it("starts with Hevy, and offers Garmin only after it", async () => {
     const html = await page();
     expect(html).toContain('href="/api/try/hevy"');
-    expect(html).toContain("reads your last five workouts from Hevy");
+    expect(html).toContain("makes a gym plan from them");
     expect(html).toContain("Comes after Hevy");
     expect(html).not.toContain('type="password"');
     expect(html).not.toContain("the-secret");

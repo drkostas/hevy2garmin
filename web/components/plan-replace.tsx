@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { withBasePath } from "@/lib/base-path";
 
 interface Option { name: string; title: string }
+export interface Replaced { ok?: boolean; error?: string; replacements?: Option[] }
 
 const REASONS = [
   { value: "busy", label: "It is busy right now", effect: "Only this time" },
@@ -14,8 +15,9 @@ const REASONS = [
 
 const choice = "flex min-h-12 w-full cursor-pointer items-center justify-between gap-4 py-3 text-left font-[650] hover:underline hover:underline-offset-4 disabled:opacity-55";
 
-/** Replaces one exercise in two steps: which one instead, and why. The planner asks for the reason and never guesses it. */
-export function PlanReplace({ workout, name, title }: { workout: number; name: string; title: string }) {
+/** Replaces one exercise in two steps: which one instead, and why. The planner asks for the reason and never guesses it.
+ * `visitor` takes both steps on the demo site, where no plan is stored: without a choice it gives the exercises to choose from. */
+export function PlanReplace({ workout, name, title, visitor }: { workout: number; name: string; title: string; visitor?: (choice?: { to: string; reason: string }) => Promise<Replaced> }) {
   const router = useRouter();
   const box = useRef<HTMLDialogElement>(null);
   const [options, setOptions] = useState<Option[] | null>(null);
@@ -23,14 +25,19 @@ export function PlanReplace({ workout, name, title }: { workout: number; name: s
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function call(path: string, body?: unknown) {
+  async function fetched(path: string, body?: unknown): Promise<Replaced> {
+    const res = await fetch(withBasePath(path), body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
+    const d = (await res.json().catch(() => ({}))) as Replaced;
+    return res.ok && d.ok ? d : { error: d.error ?? `Request failed (${res.status}).` };
+  }
+
+  async function call(ask: () => Promise<Replaced>) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(withBasePath(path), body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
-      const d = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; replacements?: Option[] };
-      if (res.ok && d.ok) return d;
-      setError(d.error ?? `Request failed (${res.status}).`);
+      const d = await ask();
+      if (d.ok) return d;
+      setError(d.error ?? "This did not work. Try again.");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -40,16 +47,16 @@ export function PlanReplace({ workout, name, title }: { workout: number; name: s
   }
 
   async function open() {
-    const d = await call(`/api/plan/replacements?workout=${workout}&from=${encodeURIComponent(name)}`);
+    const d = await call(() => visitor?.() ?? fetched(`/api/plan/replacements?workout=${workout}&from=${encodeURIComponent(name)}`));
     if (!d) return;
     setOptions(d.replacements ?? []);
     box.current?.showModal();
   }
 
   async function save(reason: string) {
-    if (!(await call("/api/plan/replace", { workout, from: name, to: to!.name, reason }))) return;
+    if (!(await call(() => visitor?.({ to: to!.name, reason }) ?? fetched("/api/plan/replace", { workout, from: name, to: to!.name, reason })))) return;
     close();
-    router.refresh();
+    if (!visitor) router.refresh();
   }
 
   const close = () => box.current?.close();
