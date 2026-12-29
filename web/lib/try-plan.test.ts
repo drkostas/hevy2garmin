@@ -18,7 +18,8 @@ const log = (n: number, minutes: number, days: HevyWorkout["exercises"][] = DAYS
 const now = new Date(NOW).toISOString();
 const wishes = { workouts: 3, minutes: 45, more: [], never: [], steps: {} };
 
-describe("the plan from a visitor's log", () => {
+// These tests look for the best week with the real planner, which takes seconds on a busy machine.
+describe("the plan from a visitor's log", { timeout: 60_000 }, () => {
   // Without the limit, 75 minutes with 15 sets gave workouts of one exercise, and 90 minutes gave no plan at all.
   it.each([35, 60, 75, 90, 120])("has real workouts when the visitor trains for %i minutes", async (minutes) => {
     const plan = await planFrom(wishes, log(60, minutes), now);

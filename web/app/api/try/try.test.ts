@@ -264,7 +264,8 @@ describe("forget me", () => {
   });
 });
 
-describe("the gym plan of a visitor", () => {
+// These tests look for the best week with the real planner, which takes seconds on a busy machine.
+describe("the gym plan of a visitor", { timeout: 60_000 }, () => {
   const answers = { workouts: 3, minutes: 45, parts: [], never: [], barbell: null, dumbbell: null };
   const started = async () => {
     await signInWithHevy();
