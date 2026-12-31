@@ -1,6 +1,6 @@
 {
   "name": "hevy2garmin",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "description": "Sync Hevy workouts to Garmin Connect (TypeScript). FIT generation, exercise mapping, and upload. The TS twin of the Python hevy2garmin.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -62,6 +62,10 @@
       "import": "./dist/machobrace/index.mjs",
       "default": "./dist/planner.js"
     },
+    "./gym-plan": {
+      "types": "./dist/gym-plan/index.d.ts",
+      "default": "./dist/gym-plan/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -102,7 +106,7 @@
     "@types/node": "^22.12.0",
     "@types/pg": "8.20.0",
     "garmin-auth": "^0.3.0",
-    "machobrace": "https://github.com/drkostas/machobrace/releases/download/v0.2.0/machobrace-0.2.0.tgz",
+    "machobrace": "https://github.com/drkostas/machobrace/releases/download/v0.2.1/machobrace-0.2.1.tgz",
     "pg": "8.22.0",
     "postgres": "3.4.9",
     "typescript": "^5.6.0",
