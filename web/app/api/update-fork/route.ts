@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDb } from "@/lib/db";
-import { demoMode } from "@/lib/demo";
+import { DEMO_REFUSAL, demoMode } from "@/lib/demo";
 import { authEnabled, verifySession, SESSION_COOKIE } from "@/lib/auth";
 import { getGithubPat } from "@/lib/github";
 import { docsUrl, forkUrl, markUpdating, recheckAfterInSync, syncFork, updateTarget } from "@/lib/update-check";
@@ -33,7 +33,7 @@ export async function POST() {
     }
   }
   // The proxy refuses this in the demo already; this keeps the route safe on its own.
-  if (demoMode()) return NextResponse.json({ ok: false, message: "Read-only in demo mode" }, { status: 403 });
+  if (demoMode()) return NextResponse.json({ ok: false, message: DEMO_REFUSAL }, { status: 403 });
 
   const target = updateTarget();
   if (!target) {

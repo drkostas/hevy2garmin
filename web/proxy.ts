@@ -196,8 +196,9 @@ function demoMode(): boolean {
   const v = (process.env.DEMO_MODE ?? "").trim().toLowerCase();
   return v === "1" || v === "true" || v === "yes" || v === "on";
 }
+// The page shows these words to the visitor. They are DEMO_REFUSAL of lib/demo.ts, and a test holds the two equal.
 function demoRefusal(): NextResponse {
-  return NextResponse.json({ ok: false, error: "Read-only in demo mode" }, { status: 403 });
+  return NextResponse.json({ ok: false, error: "This is a demo with invented workouts, so it does not save or send anything." }, { status: 403 });
 }
 /* The public demo serves reads only (#634). On a cacheable read-only /api GET, tag the
    response so Vercel's CDN holds the fixed sample answer and a page view need not
