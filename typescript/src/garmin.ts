@@ -352,6 +352,18 @@ export async function getDailyHeartRate(
   client: GarminClient,
   date: string,
 ): Promise<DailyHeartRateValue[]> {
+  return (await readDailyHeartRate(client, date)) ?? [];
+}
+
+/**
+ * The same readings, with null when Garmin could not be asked: a refused or
+ * broken request, or no answer at all. An answer that says there is nothing
+ * for this user stays an empty list.
+ */
+export async function readDailyHeartRate(
+  client: GarminClient,
+  date: string,
+): Promise<DailyHeartRateValue[] | null> {
   const day = String(date).slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
   // Keyed by the display name when there is one. Without it, the unkeyed path
@@ -368,8 +380,10 @@ export async function getDailyHeartRate(
     return values.filter(
       (v): v is DailyHeartRateValue => Array.isArray(v) && v.length >= 2 && typeof v[0] === "number",
     );
-  } catch {
-    return [];
+  } catch (err) {
+    const status = (err as { status?: unknown }).status;
+    const answered = typeof status === "number" && status >= 400 && status < 500 && status !== 429;
+    return answered ? [] : null;
   }
 }
 

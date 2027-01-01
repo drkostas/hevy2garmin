@@ -110,16 +110,25 @@ export default async function WorkoutPage({ params }: { params: Promise<{ hevyId
           {workout.garminId && (
             <li className="flex flex-wrap justify-between gap-x-8 py-3.5">
               <span>On Garmin</span>
-              <a className="link tabular-nums" href={`https://connect.garmin.com/modern/activity/${workout.garminId}`} target="_blank" rel="noreferrer">
-                Garmin {workout.garminId}
-              </a>
+              {demoMode() ? (
+                <span className="tabular-nums">Garmin {workout.garminId}</span>
+              ) : (
+                <a className="link tabular-nums" href={`https://connect.garmin.com/modern/activity/${workout.garminId}`} target="_blank" rel="noreferrer">
+                  Garmin {workout.garminId}
+                </a>
+              )}
             </li>
           )}
           <li className="flex flex-wrap justify-between gap-x-8 py-3.5">
             <span>In Hevy</span>
-            <a className="link" href={`https://hevy.com/workout/${workout.id}`} target="_blank" rel="noreferrer">
-              Open it in Hevy
-            </a>
+            {/* A workout of the demo is invented, so Hevy does not have it, and its number on Garmin can belong to a stranger. */}
+            {demoMode() ? (
+              <span>An invented workout</span>
+            ) : (
+              <a className="link" href={`https://hevy.com/workout/${workout.id}`} target="_blank" rel="noreferrer">
+                Open it in Hevy
+              </a>
+            )}
           </li>
         </ul>
       </Part>
