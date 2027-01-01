@@ -93,6 +93,12 @@ function Fields({ categories, edit, category: first, sub: firstSub }: { categori
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
 
+  /** A new choice answers what the form last said, so that goes away. */
+  function choose(next: Pick) {
+    setPick(next);
+    setSaid(null);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const wanted = name.trim();
@@ -129,7 +135,7 @@ function Fields({ categories, edit, category: first, sub: firstSub }: { categori
         <label htmlFor="garmin-exercise" className="mb-1.5 block">
           Exercise on Garmin
         </label>
-        <GarminPicker inputId="garmin-exercise" value={pick} onChange={setPick} />
+        <GarminPicker inputId="garmin-exercise" value={pick} onChange={choose} />
       </div>
       <span className="flex gap-3">
         <button type="submit" disabled={busy} className="btn">
@@ -141,7 +147,7 @@ function Fields({ categories, edit, category: first, sub: firstSub }: { categori
           </button>
         )}
       </span>
-      <Numbers categories={categories} value={pick} onChange={setPick} />
+      <Numbers categories={categories} value={pick} onChange={choose} />
       {said && (
         <p role={said.ok ? "status" : "alert"} className={`col-span-full ${said.ok ? "" : "font-[650] text-alarm"}`}>
           {said.text}

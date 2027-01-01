@@ -63,6 +63,12 @@ function Row({ item, categories, done }: { item: Unmapped; categories: CategoryO
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState<string | null>(null);
 
+  /** A new choice answers what the row last said, so that goes away. */
+  function choose(next: typeof pick) {
+    setPick(next);
+    setWrong(null);
+  }
+
   async function save() {
     const problem = pickProblem(pick);
     if (problem) {
@@ -82,11 +88,11 @@ function Row({ item, categories, done }: { item: Unmapped; categories: CategoryO
         <span className="block font-[650] text-hot">{item.name}</span>
         <span className="block text-soft">{item.count === 1 ? "in one workout" : `in ${item.count} workouts`}</span>
       </span>
-      <GarminPicker value={pick} onChange={setPick} label={`Exercise on Garmin for ${item.name}`} />
+      <GarminPicker value={pick} onChange={choose} label={`Exercise on Garmin for ${item.name}`} />
       <button type="button" onClick={save} disabled={busy} className="btn">
         {busy ? "Saving" : "Save"}
       </button>
-      <Numbers categories={categories} value={pick} onChange={setPick} of={item.name} />
+      <Numbers categories={categories} value={pick} onChange={choose} of={item.name} />
       {wrong && (
         <p role="alert" className="font-[650] text-alarm col-span-full">
           {wrong}

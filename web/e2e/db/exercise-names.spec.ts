@@ -68,6 +68,7 @@ for (const { size, width, height } of SCREENS) {
     }
     await expect(field).toHaveValue("Dead Bug, Hip Stability");
     await expect(field).toHaveAttribute("aria-expanded", "false");
+    await expect(form.getByRole("alert"), "a choice answers the message").toHaveCount(0);
     await form.getByText("Group and number: Hip Stability, 1").click();
     await expect(form.getByLabel("Group on Garmin")).toHaveValue("11");
     await expect(form.getByLabel("Number in it")).toHaveValue("1");
