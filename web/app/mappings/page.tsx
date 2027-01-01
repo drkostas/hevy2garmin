@@ -7,7 +7,7 @@ import { DeleteMappingButton, MappingForm } from "@/components/mapping-form";
 import { MappingsTable } from "@/components/mappings-table";
 import { UnmappedCard } from "@/components/unmapped-card";
 import { demoMode } from "@/lib/demo";
-import { CATEGORY_OPTIONS, garminExercise } from "@/lib/garmin-categories";
+import { exerciseLabel, GROUP_OPTIONS } from "@/lib/garmin-exercises";
 import { exercisesUnder, loadMappings, peaksOf } from "@/lib/look/exercises-page";
 
 // Self-hosted, this reads Postgres per request and renders dynamically. The public
@@ -22,7 +22,8 @@ export default async function MappingsPage() {
 
   const peaks = peaksOf(data);
   // The map comes with the package, so it is there without a database too.
-  const builtin = Object.entries(HEVY_TO_GARMIN).map(([name, pair]) => ({ name, category: pair[0], subcategory: pair[1] }));
+  const named = (name: string, category: number, subcategory: number) => ({ name, category, subcategory, garmin: exerciseLabel(category, subcategory) });
+  const builtin = Object.entries(HEVY_TO_GARMIN).map(([name, pair]) => named(name, pair[0], pair[1]));
   return (
     <Scene
       title="Your exercises"
@@ -31,9 +32,9 @@ export default async function MappingsPage() {
     >
       {!data.dbConfigured && <NoDatabase>The names that come with hevy2garmin are below.</NoDatabase>}
       {peaks.length > 0 && <PeaksWords peaks={peaks} />}
-      <UnmappedCard categories={CATEGORY_OPTIONS} />
-      <Part title="Give an exercise another name" id="mapping-form" under="Write it exactly as Hevy has it. The number 0 means the general exercise of the group.">
-        <MappingForm categories={CATEGORY_OPTIONS} />
+      <UnmappedCard categories={GROUP_OPTIONS} />
+      <Part title="Give an exercise another name" id="mapping-form" under="Write it exactly as Hevy has it. Then search for the exercise that Garmin is to show.">
+        <MappingForm categories={GROUP_OPTIONS} />
       </Part>
       <Part title="The names you chose">
         {data.custom.length === 0 ? (
@@ -44,7 +45,7 @@ export default async function MappingsPage() {
               <li key={m.hevy_name} className="flex items-center justify-between gap-5 py-2.5">
                 <span className="min-w-0">
                   <span className="block font-[600]">{m.hevy_name}</span>
-                  <span className="block text-soft">{garminExercise(m.category, m.subcategory)}</span>
+                  <span className="block text-soft">{exerciseLabel(m.category, m.subcategory)}</span>
                 </span>
                 <DeleteMappingButton hevyName={m.hevy_name} />
               </li>
@@ -53,7 +54,7 @@ export default async function MappingsPage() {
         )}
       </Part>
       <Part title="All exercises">
-        <MappingsTable builtin={builtin} custom={data.custom.map((m) => ({ name: m.hevy_name, category: m.category, subcategory: m.subcategory }))} />
+        <MappingsTable builtin={builtin} custom={data.custom.map((m) => named(m.hevy_name, m.category, m.subcategory))} />
       </Part>
     </Scene>
   );

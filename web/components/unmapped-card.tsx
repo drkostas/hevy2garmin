@@ -3,8 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Part } from "@/components/look/scene";
-import { CategorySelect, saveName, type CategoryOption } from "@/components/mapping-form";
+import { GarminPicker } from "@/components/garmin-picker";
+import { noPick, Numbers, saveName, type CategoryOption } from "@/components/mapping-form";
 import { withBasePath } from "@/lib/base-path";
+import { pickProblem } from "@/lib/garmin-search";
 
 interface Unmapped {
   name: string;
@@ -37,7 +39,7 @@ export function UnmappedCard({ categories }: { categories: CategoryOption[] }) {
   return (
     <Part
       title={items.length === 1 ? "One exercise has no name on Garmin" : `${items.length} exercises have no name on Garmin`}
-      under="Garmin shows them as Unknown. Choose a group, and the next workout takes it along."
+      under="Garmin shows them as Unknown. Search for the exercise, and the next workout takes it along."
     >
       <ul className="rows max-w-[1000px]">
         {items.map((it) => (
@@ -57,32 +59,42 @@ export function UnmappedCard({ categories }: { categories: CategoryOption[] }) {
 }
 
 function Row({ item, categories, done }: { item: Unmapped; categories: CategoryOption[]; done: () => void }) {
-  const [category, setCategory] = useState(categories[0]?.id ?? 0);
-  const [sub, setSub] = useState("0");
+  const [pick, setPick] = useState(() => noPick(categories));
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState<string | null>(null);
 
+  /** A new choice answers what the row last said, so that goes away. */
+  function choose(next: typeof pick) {
+    setPick(next);
+    setWrong(null);
+  }
+
   async function save() {
+    const problem = pickProblem(pick);
+    if (problem) {
+      setWrong(problem);
+      return;
+    }
     setBusy(true);
-    const answer = await saveName(item.name, category, sub);
+    const answer = await saveName(item.name, pick.category, pick.sub);
     setBusy(false);
     setWrong(answer);
     if (!answer) done();
   }
 
   return (
-    <li className="grid items-center gap-x-5 gap-y-3 py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_130px_auto]">
+    <li className="grid items-center gap-x-5 gap-y-3 py-4 md:grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_auto]">
       <span className="min-w-0">
         <span className="block font-[650] text-hot">{item.name}</span>
         <span className="block text-soft">{item.count === 1 ? "in one workout" : `in ${item.count} workouts`}</span>
       </span>
-      <CategorySelect categories={categories} value={category} onChange={setCategory} aria-label={`Group on Garmin for ${item.name}`} />
-      <input type="number" min={0} value={sub} onChange={(e) => setSub(e.target.value)} aria-label={`Number in the group for ${item.name}`} className="field" />
+      <GarminPicker value={pick} onChange={choose} label={`Exercise on Garmin for ${item.name}`} />
       <button type="button" onClick={save} disabled={busy} className="btn">
         {busy ? "Saving" : "Save"}
       </button>
+      <Numbers categories={categories} value={pick} onChange={choose} of={item.name} />
       {wrong && (
-        <p role="alert" className="font-[650] text-alarm md:col-span-4">
+        <p role="alert" className="font-[650] text-alarm col-span-full">
           {wrong}
         </p>
       )}
