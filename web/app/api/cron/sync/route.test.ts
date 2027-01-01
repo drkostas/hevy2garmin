@@ -76,7 +76,7 @@ describe("GET /api/cron/sync", () => {
     expect(json.synced).toBe(1);
     // Unattended, so it waits out the grace period rather than beating the
     // watch's own activity to Garmin.
-    expect(syncOneWorkout).toHaveBeenCalledWith(expect.anything(), { dryRun: false, respectGrace: true });
+    expect(syncOneWorkout).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ dryRun: false, respectGrace: true }));
   });
 
   it("stops when a deferred workout comes back, instead of repeating it up to the cap", async () => {
@@ -101,5 +101,18 @@ describe("GET /api/cron/sync", () => {
     const json = await (await GET(req({ authorization: "Bearer s3cret" }))).json();
     expect(json.ran).toBe(3);
     expect(json.synced).toBe(2);
+  });
+
+  it("goes on behind a workout that waits for the watch", async () => {
+    process.env.CRON_SECRET = "s3cret";
+    // As the engine does: the first workout that the run does not ask to pass over.
+    syncOneWorkout.mockImplementation(async (_sql: unknown, o: { skipHevyIds: ReadonlySet<string> }) => {
+      if (!o.skipHevyIds.has("new")) return { status: "deferred", dedupDecision: "waiting_for_watch", workout: { hevy_id: "new" } };
+      if (!o.skipHevyIds.has("old")) return { status: "synced", workout: { hevy_id: "old" } };
+      return { status: "none" };
+    });
+    const json = await (await GET(req({ authorization: "Bearer s3cret" }))).json();
+    expect(json.ran).toBe(2);
+    expect(json.synced).toBe(1);
   });
 });
