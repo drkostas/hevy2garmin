@@ -14,7 +14,7 @@ vi.mock("@/lib/db", () => {
 });
 
 let demo = false;
-vi.mock("@/lib/demo", () => ({ demoMode: () => demo }));
+vi.mock("@/lib/demo", async (original) => ({ ...(await original<typeof import("@/lib/demo")>()), demoMode: () => demo }));
 
 import { POST } from "./route";
 
