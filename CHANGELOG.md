@@ -50,6 +50,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The public demo says in plain words that its workouts are invented when a visitor presses something that would save or send, and its workouts no longer link to pages on Hevy and Garmin that do not exist.
 - The outline of a planned routine could miss a peak, because two points that were the same to the last digit removed each other.
 - The phone app reads a workout the way the server sends it. The Sync and History screens showed "undefined" for the day, the calories and the sets. Without an answer the app names the server it asked and claims nothing about Garmin (#913).
 - With a sync start date set, listing candidates no longer reads the whole Hevy history. The fetch walked every page (10 workouts a page, a 1 s pause after each call) and filtered by the date afterwards, so a history of about 480 workouts took 50 to 70 seconds on every view that lists candidates, long enough that the Workouts page and Preview looked empty. `fetchAllWorkouts` now takes the start date and stops at the first page whose workouts all started before it. It keeps paging when a page is not newest-first or has a workout without a readable start time, so no candidate is hidden. Without a start date, and for a **Resync**, it reads everything as before.
