@@ -150,6 +150,7 @@ Every module is also a subpath (`hevy2garmin/muscle-groups`, `hevy2garmin/match`
 | --- | --- |
 | `HevyClient` | Read the Hevy API (`getWorkoutCount`, `getWorkouts`, `getWorkout`, `getAllWorkouts`, `getAllRoutines`, `getExerciseTemplates`) and write routines (`createRoutine`, `updateRoutine`). |
 | `makeRoutine` / `today` / `replacements` / `replaceLift` / `legsLater` (from `hevy2garmin/planner`) | The gym planner: make two to six workouts from a few wishes, get the next one with its weights and minutes, change an exercise, and keep leg work away from a run. |
+| `gymPlan` / `viewOf` (from `hevy2garmin/gym-plan`) | Remember the plan of one user in the store that your app gives, show it, and keep its routines in Hevy up to date. |
 | `hevyAuthorizeUrl` / `exchangeHevyCode` / `refreshHevyTokens` | Sign in with Hevy, for an app that other people connect to their own account. |
 | `memorySyncStore` | A sync store that lives only in memory, for one send without a database. |
 | `generateFit` | Build a FIT file (`Uint8Array`) from a Hevy workout, with optional HR. |

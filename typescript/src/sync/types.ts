@@ -22,6 +22,7 @@ export type DedupDecision =
   | "existing_garmin_activity" // layer 2: Garmin already has an activity at this start time — match, do NOT upload
   | "claim_lost" // layer 3: another worker holds the pending claim — deferred
   | "within_grace" // too new: the watch may not have uploaded its own activity yet — deferred
+  | "waiting_for_watch" // the watch has not sent the heart rate of this workout yet — deferred
   | "no_candidates" // nothing left to sync
   | "no_start_time" // workout has no start_time; can't run the layer-2 lookup safely
   | "stored_activity" // resync: the activity the ledger stored is the target; nothing is looked up by time
@@ -216,6 +217,20 @@ export interface SyncOneOptions {
   respectGrace?: boolean;
   /** The wait applied when `respectGrace` is set. Default 120; 0 disables it. */
   graceMinutes?: number;
+  /**
+   * Hold a workout back while the watch has not sent its heart rate to Garmin,
+   * for at most a day after the workout. An upload is made once, so without the
+   * wait it stays without heart rate for ever (#809). Nobody waits when Garmin
+   * has no heart rate around the workout at all, when `hrFusion` is off, or in
+   * a dry run. DEFAULT the value of `respectGrace`, so an unattended run waits
+   * and a person pressing Sync Now does not.
+   */
+  waitForWatch?: boolean;
+  /**
+   * Hevy ids to pass over when picking the next workout. A loop gives the ones
+   * it already handled, so a workout held back does not stop those behind it.
+   */
+  skipHevyIds?: ReadonlySet<string>;
   /**
    * The user's merge settings, as saved on the Settings page. Omitted means
    * merge is off and the engine uploads a fresh activity, which is what it did

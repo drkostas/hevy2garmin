@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { unsyncAll } from "@/lib/pending-store";
 import { getDb } from "@/lib/db";
-import { demoMode } from "@/lib/demo";
+import { DEMO_REFUSAL, demoMode } from "@/lib/demo";
 
 // Deletes from the app's own synced_workouts table at request time — never at build.
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export const runtime = "nodejs";
  */
 export async function POST(request: Request) {
   if (demoMode()) {
-    return NextResponse.json({ ok: false, error: "Read-only in demo mode" }, { status: 403 });
+    return NextResponse.json({ ok: false, error: DEMO_REFUSAL }, { status: 403 });
   }
 
   let confirm = "";

@@ -35,6 +35,7 @@
 import { generateFit, type FitResult, type HevyWorkout as FitWorkout } from "../fit";
 import { GarminUploadRejected } from "../garmin";
 import { dailyHrToPoints, HRBackupError, hrForSync, type HrPoint } from "../hr";
+import { readAroundWorkout, watchStillToSend, WATCH_WAIT_MINUTES, type WindowReadings } from "../watch-hr";
 import { toUtcDate } from "../match";
 import { filterUnsynced } from "./dedup";
 import { generateDescription } from "./description";
@@ -78,8 +79,10 @@ function mergeOptionsOf(s: MergeSettings): MergeOptions {
  * The HR sources, with the gateway filling in the activity FIT when the host
  * did not. A host still has to supply `saveBackup`/`loadBackup` for a replace
  * to be allowed: without durable storage the watch's HR cannot be protected.
+ *
+ * `read` is the daily feed when the caller has it already, so it is not asked for twice.
  */
-function hrDeps(deps: SyncDeps, gateway: GarminGateway) {
+function hrDeps(deps: SyncDeps, gateway: GarminGateway, read?: WindowReadings | null) {
   const supplied = deps.hr ?? {};
   return {
     ...supplied,
@@ -90,9 +93,22 @@ function hrDeps(deps: SyncDeps, gateway: GarminGateway) {
       supplied.dailyHr ??
       (gateway.dailyHeartRate
         ? async (start: Date, end: Date) =>
-            dailyHrToPoints(await gateway.dailyHeartRate!(start.toISOString().slice(0, 10)), start, end)
+            dailyHrToPoints(
+              (read?.readings.length ? read : await readAroundWorkout((d) => gateway.dailyHeartRate!(d), start, end)).readings,
+              start,
+              end,
+            )
         : undefined),
   };
+}
+
+/** Whether the host holds this workout's heart rate already, so the feed is not needed. */
+async function hasStoredHr(deps: SyncDeps, hevyId: string): Promise<boolean> {
+  for (const load of [deps.hr?.loadBackup, deps.hr?.cachedHr]) {
+    const stored = await load?.(hevyId).catch(() => null);
+    if (stored?.length) return true;
+  }
+  return false;
 }
 
 /**
@@ -182,6 +198,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
   const targetHevyId = options.targetHevyId;
   const respectGrace = options.respectGrace ?? false;
   const graceMinutes = options.graceMinutes ?? DEFAULT_GRACE_MINUTES;
+  const waitForWatch = options.waitForWatch ?? respectGrace;
   const merge = options.merge ?? {};
   const mergeOptions = mergeOptionsOf(merge);
   const hrFusion = options.hrFusion ?? true;
@@ -204,7 +221,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
       ? workouts.find((w) => String(w.id) === targetHevyId) ?? null
       : targetHevyId
         ? candidates.find((c) => String(c.id) === targetHevyId) ?? null
-        : candidates[0] ?? null;
+        : candidates.find((c) => !options.skipHevyIds?.has(String(c.id))) ?? null;
 
   if (!workout) {
     if (resyncActivityId != null) {
@@ -215,7 +232,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
         error: `Hevy workout ${targetHevyId} was not found, so there is nothing to resync from`,
       };
     }
-    return emptyResult(dryRun, "no_candidates", 0);
+    return emptyResult(dryRun, "no_candidates", options.skipHevyIds && !targetHevyId ? remaining : 0);
   }
 
   // Named so the helpers below can use it without re-proving it is not null.
@@ -491,6 +508,31 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
   //    if a replace is pending, because that path must not delete the only copy
   //    of the watch's HR.
   let hrSamples: HrPoint[] | null = null;
+  let dailyFeed: WindowReadings | null = null;
+
+  // The watch may not have sent this workout's heart rate yet, and an upload is
+  // made only once. Nothing was claimed or written, so the next run starts
+  // fresh. Asked before `hrForSync`, which would cache half a workout.
+  // A merge that was just undone does not wait: the next run would only repeat it.
+  if (
+    !dryRun && waitForWatch && hrFusion && watchActivityId == null && !forceFreshUpload &&
+    !deps.hr?.dailyHr && gateway.dailyHeartRate
+  ) {
+    const start = toUtcDate(startTime);
+    const end = toUtcDate(String(workout.end_time ?? workout.endTime ?? ""));
+    const recent = checkGracePeriod(workout, WATCH_WAIT_MINUTES).withinGrace;
+    if (start && end && recent && !(await hasStoredHr(deps, wid))) {
+      dailyFeed = await readAroundWorkout((d) => gateway.dailyHeartRate!(d), start, end);
+      if (watchStillToSend(dailyFeed, end)) {
+        return {
+          ...emptyResult(false, "waiting_for_watch", remaining),
+          status: "deferred",
+          workout: workoutView(workout),
+        };
+      }
+    }
+  }
+
   if (!dryRun && (hrFusion || watchActivityId != null)) {
     try {
       // `enabled: true` even when the user's toggle is off. The call does two
@@ -499,7 +541,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
       // not become permission to destroy the only recording, so the protection
       // always runs and only the embedding is gated, as in `sync.py`.
       const hrOptions = { enabled: true, sourceActivityId: watchActivityId };
-      let found = await hrForSync(workout, hrDeps(deps, gateway), hrOptions);
+      let found = await hrForSync(workout, hrDeps(deps, gateway, dailyFeed), hrOptions);
 
       // Ask a second time when the first found nothing. Garmin's daily
       // monitoring feed lags, so a workout that finished recently often has no
@@ -508,7 +550,7 @@ export async function syncOneWorkout(deps: SyncDeps, options: SyncOneOptions = {
       // unattended run reaches the workout not long after its window opens.
       // Python does the same at `sync.py:545-557`.
       if (!found || !found.length) {
-        found = await hrForSync(workout, hrDeps(deps, gateway), hrOptions);
+        found = await hrForSync(workout, hrDeps(deps, gateway, dailyFeed), hrOptions);
       }
 
       hrSamples = hrFusion ? found : null;
