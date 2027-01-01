@@ -1,8 +1,8 @@
 /**
  * One unattended run over the waiting workouts, shared by everything that syncs without a person
  * watching: the timer and /api/cron/sync. It works through them one at a time with the engine, holds
- * back a workout that just finished until the watch had time to send its own activity, and leaves one
- * row in the sync log.
+ * back a workout that just finished until the watch had time to send its own activity and its heart
+ * rate, goes on with the ones behind it, and leaves one row in the sync log.
  */
 import { acquireSyncLock, recordSyncRun } from "hevy2garmin";
 import type { Sql } from "./pending-store";
@@ -41,10 +41,10 @@ export async function syncWaiting(sql: Sql, trigger: "cron" | "schedule", option
         outOfTime = true;
         break;
       }
-      const r = await syncOneWorkout(sql, { ...engine, dryRun: false, respectGrace: true });
+      const r = await syncOneWorkout(sql, { ...engine, dryRun: false, respectGrace: true, skipHevyIds: seen });
       if (r.status === "none") break;
-      // A workout already handled in this run came back. It is still pending (deferred), so nothing
-      // more will move until the next run (#723).
+      // The engine passes over what this run already handled, so a workout that waits for the watch
+      // does not hold up the ones behind it. One that comes back anyway moves no further in this run (#723).
       if (repeatsEarlierRun(seen, r)) break;
       runs.push(r);
       // Only a hard error stops the run. One refused or unresolved workout must not cancel the rest.

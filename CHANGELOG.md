@@ -51,6 +51,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The automatic sync of the web app waits until the watch has sent the heart rate of a workout to Garmin, for a day at most, because Garmin takes a workout once and its heart rate cannot be added later. The workouts behind it still go. A sync that you start yourself uploads at once (#954).
 - The public demo says in plain words that its workouts are invented when a visitor presses something that would save or send, and its workouts no longer link to pages on Hevy and Garmin that do not exist.
 - The outline of a planned routine could miss a peak, because two points that were the same to the last digit removed each other.
 - The phone app reads a workout the way the server sends it. The Sync and History screens showed "undefined" for the day, the calories and the sets. Without an answer the app names the server it asked and claims nothing about Garmin (#913).
