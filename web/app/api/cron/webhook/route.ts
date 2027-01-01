@@ -4,6 +4,7 @@ import { syncOneWorkout } from "@/lib/sync-one";
 import { getDb } from "@/lib/db";
 import { pushAfterWorkout } from "@/lib/gym-plan";
 import { bearerMatches } from "@/lib/bearer";
+import { serverSyncSchedule } from "@/lib/server-schedule";
 import { postgresLockBackend } from "@/lib/sync-lock-store";
 import { startStagedSync, webhookRetryConfig, type AttemptOutcome } from "@/lib/webhook-retry";
 
@@ -44,6 +45,10 @@ function stagedAttempt(sql: Sql) {
         dryRun: false,
         respectGrace: mergeOnly,
         mergeOnly,
+        // The last attempt may upload, and an upload is made once. When the watch has not sent its
+        // heart rate by then, the workout stays for the server's own schedule. Without one nothing
+        // would come back for it, so it goes up as it is (#954).
+        waitForWatch: serverSyncSchedule() !== null,
         ...(targetHevyId ? { targetHevyId } : {}),
       });
       return { busy: false, result };

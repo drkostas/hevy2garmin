@@ -12,7 +12,7 @@ import type { GarminClient } from "garmin-auth";
 import {
   findActivityByStartTime, renameActivity, setDescription, uploadFit,
   getActivitiesByDate, getActivityExerciseSets, pushExerciseSets,
-  deleteActivity, downloadActivityFit, getDailyHeartRate, getActivity,
+  deleteActivity, downloadActivityFit, readDailyHeartRate, getActivity,
   type UploadResult,
 } from "../garmin";
 import type { CandidateActivity } from "../merge-match";
@@ -61,9 +61,10 @@ export interface GarminGateway {
   /**
    * READ: Garmin's daily wrist heart rate for a date, as [epoch ms, bpm].
    * The last-resort HR source, and the only one that covers a workout the
-   * watch never recorded as an activity.
+   * watch never recorded as an activity. A date is the user's local day. Null
+   * when Garmin could not be asked, which is not the same as no heart rate.
    */
-  dailyHeartRate?(date: string): Promise<Array<[number, number | null]>>;
+  dailyHeartRate?(date: string): Promise<Array<[number, number | null]> | null>;
   /**
    * READ: one activity by id, or null when Garmin no longer has it. A resync
    * starts here, from the id the ledger stored, to learn that the activity
@@ -102,7 +103,7 @@ export function garminGateway(client: GarminClient, options: RateLimitOptions = 
     putExerciseSets: (activityId, payload) => limit(() => pushExerciseSets(client, activityId, payload)),
     deleteActivity: (activityId) => limit(() => deleteActivity(client, activityId)),
     activityFit: (activityId) => limit(() => downloadActivityFit(client, activityId)),
-    dailyHeartRate: (date) => limit(() => getDailyHeartRate(client, date)),
+    dailyHeartRate: (date) => limit(() => readDailyHeartRate(client, date)),
     activity: (activityId) => limit(() => getActivity(client, activityId)),
   };
 }

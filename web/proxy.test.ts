@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { DEMO_REFUSAL } from "./lib/demo";
 import { proxy } from "./proxy";
 
 // Auth configured (H2G_PASSWORD), no session cookie on any request: the shape of a
@@ -136,7 +137,7 @@ describe("proxy: production without a password serves only the setup and login p
 });
 
 describe("proxy: DEMO_MODE refuses every mutating /api method (#471)", () => {
-  const demoBody = { ok: false, error: "Read-only in demo mode" };
+  const demoBody = { ok: false, error: DEMO_REFUSAL };
 
   for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
     it(`${method} /api/mapping is 403 JSON, even with a valid-looking bearer`, async () => {

@@ -70,6 +70,8 @@ describe("demo mode renders every data page with no database", () => {
       const html = renderToStaticMarkup(await WorkoutPage({ params: Promise.resolve({ hevyId: w.id }) }));
       expect(html, w.title).toContain(w.exercises[0].title);
       expect(html, w.title).toContain("Sent to Garmin on");
+      // An invented workout is nowhere else, and its invented number on Garmin can belong to a stranger.
+      expect(html, w.title).not.toMatch(/href="https:\/\/(connect\.garmin|hevy)\.com/);
     }
   });
 

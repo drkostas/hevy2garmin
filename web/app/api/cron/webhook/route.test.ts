@@ -164,6 +164,7 @@ describe("POST /api/cron/webhook: self-hosted staged sync", () => {
       dryRun: false,
       respectGrace: true,
       mergeOnly: true,
+      waitForWatch: false,
     });
     expect(out).toEqual({ busy: false, result: { status: "merge_pending" } });
     expect(lock.release).toHaveBeenCalledOnce();
@@ -177,8 +178,18 @@ describe("POST /api/cron/webhook: self-hosted staged sync", () => {
       dryRun: false,
       respectGrace: false,
       mergeOnly: false,
+      waitForWatch: false,
       targetHevyId: "w7",
     });
+  });
+
+  it("the last attempt waits for the watch only where a schedule comes back for the workout", async () => {
+    vi.stubEnv("H2G_SERVER_SYNC_SCHEDULE", "every 2 hours");
+    await POST(req({ authorization: "Bearer s3cret" }));
+    syncOneWorkout.mockResolvedValue({ status: "deferred" });
+    await capturedAttempt()({ mergeOnly: false });
+    expect(syncOneWorkout).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ respectGrace: false, waitForWatch: true }));
+    vi.unstubAllEnvs();
   });
 
   it("reports busy without syncing when the scheduled sync holds the lock", async () => {
