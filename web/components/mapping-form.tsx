@@ -2,7 +2,9 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { GarminPicker } from "@/components/garmin-picker";
 import { withBasePath } from "@/lib/base-path";
+import { pickProblem, type Pick } from "@/lib/garmin-search";
 
 export interface CategoryOption {
   id: number;
@@ -37,6 +39,33 @@ export function CategorySelect({ categories, value, onChange, ...rest }: { categ
 }
 
 /**
+ * The group and the number of the chosen exercise. The search fills them in, and they can be given
+ * by hand too, which is the only way to a pair that Garmin's list does not have.
+ */
+export function Numbers({ categories, value, onChange, of }: { categories: CategoryOption[]; value: Pick; onChange: (pick: Pick) => void; of?: string }) {
+  const byHand = (change: Partial<Pick>) => onChange({ ...value, ...change, query: null, chosen: true });
+  const group = categories.find((c) => c.id === value.category)?.name ?? `Category ${value.category}`;
+  return (
+    <details className="col-span-full">
+      <summary className="link min-h-[40px] cursor-pointer py-2">{value.chosen ? `Group and number: ${group}, ${value.sub || "0"}` : "Or give the group and the number yourself"}</summary>
+      <div className="mt-2 grid items-end gap-x-5 gap-y-3 sm:grid-cols-[minmax(0,320px)_130px]">
+        <label>
+          <span className="mb-1.5 block">Group on Garmin</span>
+          <CategorySelect categories={categories} value={value.category} onChange={(category) => byHand({ category })} aria-label={of && `Group on Garmin for ${of}`} />
+        </label>
+        <label>
+          <span className="mb-1.5 block">Number in it</span>
+          <input type="number" min={0} value={value.sub} onChange={(e) => byHand({ sub: e.target.value })} aria-label={of && `Number in the group for ${of}`} className="field" />
+        </label>
+      </div>
+    </details>
+  );
+}
+
+/** Nothing chosen yet. The number fields start where they always did. */
+export const noPick = (categories: CategoryOption[]): Pick => ({ category: categories[0]?.id ?? 0, sub: "0", query: null, chosen: false });
+
+/**
  * Gives an exercise another name on Garmin. The table under it opens this form for one exercise with
  * ?edit=name&cat=c&sub=s. useSearchParams needs the Suspense.
  */
@@ -60,8 +89,7 @@ function FromAddress({ categories }: { categories: CategoryOption[] }) {
 function Fields({ categories, edit, category: first, sub: firstSub }: { categories: CategoryOption[]; edit: string | null; category: number; sub: string }) {
   const router = useRouter();
   const [name, setName] = useState(edit ?? "");
-  const [category, setCategory] = useState(first);
-  const [sub, setSub] = useState(firstSub);
+  const [pick, setPick] = useState<Pick>({ category: first, sub: firstSub, query: null, chosen: edit !== null });
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -72,8 +100,13 @@ function Fields({ categories, edit, category: first, sub: firstSub }: { categori
       setSaid({ ok: false, text: "Write the name of the exercise exactly as Hevy has it." });
       return;
     }
+    const problem = pickProblem(pick);
+    if (problem) {
+      setSaid({ ok: false, text: problem });
+      return;
+    }
     setBusy(true);
-    const wrong = await saveName(wanted, category, sub);
+    const wrong = await saveName(wanted, pick.category, pick.sub);
     setBusy(false);
     if (wrong) {
       setSaid({ ok: false, text: wrong });
@@ -81,25 +114,23 @@ function Fields({ categories, edit, category: first, sub: firstSub }: { categori
     }
     setSaid({ ok: true, text: `Saved. The next workout with ${wanted} takes this name to Garmin.` });
     setName("");
-    setSub("0");
+    setPick(noPick(categories));
     if (edit) router.replace("/mappings");
     router.refresh();
   }
 
   return (
-    <form onSubmit={submit} className="grid max-w-[1000px] items-end gap-x-5 gap-y-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_130px_auto]">
+    <form onSubmit={submit} className="grid max-w-[1000px] items-end gap-x-5 gap-y-4 md:grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_auto]">
       <label>
         <span className="mb-1.5 block">Exercise in Hevy</span>
         <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Cable Lateral Raise" className="field" />
       </label>
-      <label>
-        <span className="mb-1.5 block">Group on Garmin</span>
-        <CategorySelect categories={categories} value={category} onChange={setCategory} />
-      </label>
-      <label>
-        <span className="mb-1.5 block">Number in it</span>
-        <input type="number" min={0} value={sub} onChange={(e) => setSub(e.target.value)} className="field" />
-      </label>
+      <div className="min-w-0">
+        <label htmlFor="garmin-exercise" className="mb-1.5 block">
+          Exercise on Garmin
+        </label>
+        <GarminPicker inputId="garmin-exercise" value={pick} onChange={setPick} />
+      </div>
       <span className="flex gap-3">
         <button type="submit" disabled={busy} className="btn">
           {busy ? "Saving" : "Save"}
@@ -110,8 +141,9 @@ function Fields({ categories, edit, category: first, sub: firstSub }: { categori
           </button>
         )}
       </span>
+      <Numbers categories={categories} value={pick} onChange={setPick} />
       {said && (
-        <p role={said.ok ? "status" : "alert"} className={`md:col-span-4 ${said.ok ? "" : "font-[650] text-alarm"}`}>
+        <p role={said.ok ? "status" : "alert"} className={`col-span-full ${said.ok ? "" : "font-[650] text-alarm"}`}>
           {said.text}
         </p>
       )}

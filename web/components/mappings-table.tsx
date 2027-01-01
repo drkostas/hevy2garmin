@@ -2,12 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { categoryName, garminExercise } from "@/lib/garmin-categories";
+import { categoryName } from "@/lib/garmin-categories";
 
 interface Named {
   name: string;
   category: number;
   subcategory: number;
+  /** What Garmin calls the pair. The page works it out, so the browser needs no list for the table. */
+  garmin: string;
 }
 
 const FIRST = 24;
@@ -29,7 +31,7 @@ export function MappingsTable({ builtin, custom }: { builtin: Named[]; custom: N
   }, [builtin, custom]);
 
   const q = query.trim().toLowerCase();
-  const found = q ? entries.filter((e) => e.name.toLowerCase().includes(q) || categoryName(e.category).toLowerCase().includes(q)) : entries;
+  const found = q ? entries.filter((e) => e.name.toLowerCase().includes(q) || categoryName(e.category).toLowerCase().includes(q) || e.garmin.toLowerCase().includes(q)) : entries;
   const shown = all || q ? found : found.slice(0, FIRST);
 
   function change(e: Named) {
@@ -50,7 +52,7 @@ export function MappingsTable({ builtin, custom }: { builtin: Named[]; custom: N
           <li key={e.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 py-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_auto]">
             <span className="min-w-0 font-[600]">{e.name}</span>
             <span className="text-soft max-md:col-start-1">
-              {garminExercise(e.category, e.subcategory)}
+              {e.garmin}
               {e.own && <span className="font-[650] text-hot">, chosen by you</span>}
             </span>
             <button type="button" onClick={() => change(e)} aria-label={`Change the name of ${e.name}`} className="link min-h-[40px] max-md:col-start-2 max-md:row-span-2 max-md:row-start-1">
@@ -58,7 +60,7 @@ export function MappingsTable({ builtin, custom }: { builtin: Named[]; custom: N
             </button>
           </li>
         ))}
-        {found.length === 0 && <li className="py-3 text-soft">No exercise has these letters in its name.</li>}
+        {found.length === 0 && <li className="py-3 text-soft">No exercise has these letters in its name or its name on Garmin.</li>}
       </ul>
       {shown.length < found.length && (
         <button type="button" onClick={() => setAll(true)} className="ghost mt-5">

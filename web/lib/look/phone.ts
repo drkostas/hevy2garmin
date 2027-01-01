@@ -8,7 +8,7 @@ import { HEVY_TO_GARMIN } from "hevy2garmin";
 import { loadGarminConnection, loadHevyConnection } from "../connections";
 import { getDb } from "../db";
 import { demoMode } from "../demo";
-import { garminExercise } from "../garmin-categories";
+import { exerciseLabel } from "../garmin-exercises";
 import { getVersionInfo } from "../version";
 import type { DrawnState } from "../drawn-workouts";
 import { columnsOf } from "./columns";
@@ -134,7 +134,7 @@ async function exercises(): Promise<PhoneExercises> {
     title: "Your exercises",
     under: exercisesUnder(peaks),
     peaks,
-    own: data.custom.map((m) => ({ name: m.hevy_name, value: garminExercise(m.category, m.subcategory) })),
+    own: data.custom.map((m) => ({ name: m.hevy_name, value: exerciseLabel(m.category, m.subcategory) })),
     builtin: BUILTIN,
   };
 }

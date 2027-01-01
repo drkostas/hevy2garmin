@@ -249,6 +249,34 @@ h3 {
   border-color: var(--hot);
   outline: none;
 }
+/* The list under a search field. It lies over what follows and scrolls by itself. */
+.options {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  max-height: min(340px, 50dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 10px;
+  border: 2px solid var(--line);
+  background: var(--floor-2);
+  color: var(--on);
+}
+.options[hidden] {
+  display: none;
+}
+.options [role="option"] {
+  min-height: 44px;
+  cursor: pointer;
+  padding: 9px 14px;
+  overflow-wrap: anywhere;
+}
+.options [role="option"]:hover,
+.options [role="option"][aria-selected="true"] {
+  background: var(--hot);
+  color: var(--floor);
+}
 /* A value in a row of the settings: it reads as text and is a field. */
 .cell {
   min-height: 40px;
